@@ -149,7 +149,10 @@ window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
   const groups = new Map();
   (posts || []).forEach(function(post) {
     if (!post || !post.location) return;
-    const key = (post.location.name || (Number(post.location.lat).toFixed(1) + ',' + Number(post.location.lng).toFixed(1))).toLowerCase();
+    const lat = Number(post.location.lat), lng = Number(post.location.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    // Never combine distinct coordinates simply because labels happen to match.
+    const key = lat.toFixed(3) + ',' + lng.toFixed(3);
     const bucket = groups.get(key);
     if (bucket) bucket.push(post);
     else groups.set(key, [post]);
@@ -177,9 +180,11 @@ window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
     });
     let chosen = null;
     let image = null;
-    for (let i = 0; i < sorted.length; i++) {
-      image = window.resolveGlobeImage(sorted[i]);
-      if (image) { chosen = sorted[i]; break; }
+    const representatives = sorted.slice().sort((a,b) =>
+      distanceKm(a.location, cluster.anchor) - distanceKm(b.location, cluster.anchor));
+    for (const candidate of representatives) {
+      image = window.resolveGlobeImage(candidate);
+      if (image) { chosen = candidate; break; }
     }
     if (!chosen) return;
     pins.push({
@@ -214,8 +219,9 @@ window.createGlobePhotoPin = (d) => {
   el.dataset.ids = (d.ids || []).join(',');
   el.setAttribute('aria-label', [d.locationName, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean).join(', '));
   el.title = [d.locationName, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean).join(' · ');
-  // Wrapper holds translate(-50%,-50%) + counter-scale; badge sits as a
-  // sibling of the clipped inner so it lands on the rim, not cut off.
+  // CSS2DRenderer already centers the outer element at the projected
+  // geographic coordinate. A zero-size outer anchor makes the tail tip
+  // (not the photo center) the geographic reference. The face is the hit area.
   const face = document.createElement('span');
   face.className = 'globe-photo-pin-face';
   const inner = document.createElement('span');
@@ -884,8 +890,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
 
     // Hysteresis prevents repeated rebuilding while zooming around a threshold.
     const previousRadius = pinLodRef.current.radius;
-    const radius = altitude >= (previousRadius === 450 ? 1.68 : 1.85) ? 450
-      : altitude >= (previousRadius === 160 ? 0.82 : 0.98) ? 160 : 0;
+    const radius = altitude >= (previousRadius === 250 ? 1.8 : 2.0) ? 250
+      : altitude >= (previousRadius === 90 ? 1.15 : 1.35) ? 90 : 0;
     if (radius !== previousRadius) {
       pinLodRef.current.radius = radius;
       const pins = window.buildGlobePhotoPins(pinLodRef.current.posts, radius);
@@ -895,19 +901,10 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const canRotate = altitude > 2.0 && !selectedIdRef.current && !hexClusterRef.current;
     globeInstance.current.controls().autoRotate = canRotate;
 
-    // Counter-scale DOM pins on touch UI so the camera-distance scaling
-    // applied by three-globe does not shrink taps below ~56px screen space.
-    // The globe's perspective scales pins ~1/altitude; we invert that,
-    // clamped to 1.0–1.8 so zoomed-in pins don't balloon. Desktop pins are
-    // 44px and not counter-scaled (hover gallery is desktop-only).
+    // CSS2D markers are already constant screen size. Use a CSS variable
+    // for a modest overview reduction, inherited by newly-created pins.
     const viz = document.getElementById('globeViz');
-    if (viz && document.documentElement.classList.contains('touch-ui')) {
-      const scale = Math.max(0.86, Math.min(1.08, 0.86 + altitude * 0.075));
-      const pins = viz.querySelectorAll('.globe-photo-pin-face');
-      pins.forEach(function (face) {
-        face.style.setProperty('--atlas-pin-scale', String(scale));
-      });
-    }
+    if (viz) viz.style.setProperty('--atlas-pin-scale', altitude > 2 ? '0.9' : '1');
   };
 
   React.useEffect(() => {
@@ -915,7 +912,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       globeInstance.current = Globe({
         rendererConfig: { antialias: true, alpha: true, powerPreference: 'high-performance' }
       })
-        .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg')
+        .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg')
         .backgroundImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/night-sky.png')
         .pointOfView({ lat: 0, lng: 0, altitude: document.documentElement.classList.contains('touch-ui') ? 2.8 : 2.2 }, 0)
         .hexBinPointsData([])
@@ -931,7 +928,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         .htmlElementsData([])
         .htmlLat('lat')
         .htmlLng('lng')
-        .htmlAltitude(0.018)
+        .htmlAltitude(0.004)
         .htmlTransitionDuration(0)
         .htmlElement(window.createGlobePhotoPin)
         .ringsData([])
@@ -964,15 +961,31 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       window.globeInstance = globeInstance.current;
 
       const atlasGlobe = globeInstance.current;
-      // The optional production texture is a geographically aligned blend of
-      // Blue Marble and city lights, generated at build time. The base globe
-      // remains usable with Blue Marble even if that asset is unavailable.
-      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v3.webp') : '/assets/atlas-earth-v3.webp';
-      const atlasTexture = new Image();
-      atlasTexture.onload = () => { if (globeInstance.current === atlasGlobe) atlasGlobe.globeImageUrl(atlasTextureUrl); };
-      atlasTexture.src = atlasTextureUrl;
-      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#48aeea');
-      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.095);
+      // The authored texture already contains lighting. Use an unlit
+      // material so the renderer cannot double-light it or clip highlights.
+      // Keep the original night Earth visible if the local asset fails.
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v4.webp') : '/assets/atlas-earth-v4.webp';
+      let atlasSurface = null;
+      let atlasDisposed = false;
+      const useAtlasTexture = (texture) => {
+        if (atlasDisposed || globeInstance.current !== atlasGlobe) { texture.dispose(); return; }
+        if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
+        else if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+        const image = texture.image;
+        const pot = image && image.width > 0 && image.height > 0 && (image.width & (image.width-1)) === 0 && (image.height & (image.height-1)) === 0;
+        texture.generateMipmaps = !!pot;
+        texture.minFilter = pot ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        const renderer = atlasGlobe.renderer && atlasGlobe.renderer();
+        if (renderer && renderer.capabilities) texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        atlasSurface = new THREE.MeshBasicMaterial({map:texture,color:0xffffff,toneMapped:false});
+        atlasGlobe.globeMaterial(atlasSurface);
+        window.__wipGlobeReady = true;
+        window.dispatchEvent(new Event('wip-globe-ready'));
+      };
+      new THREE.TextureLoader().load(atlasTextureUrl,useAtlasTexture,undefined,() => {});
+      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#287aa7');
+      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.065);
       if (typeof atlasGlobe.labelsData === 'function') {
         const labels = [
           {lat:55,lng:-109,name:'NORTH AMERICA'}, {lat:-14,lng:-61,name:'SOUTH AMERICA'},
@@ -998,7 +1011,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         if (!g) return;
         const mat = typeof g.globeMaterial === 'function' ? g.globeMaterial() : null;
         if (!mat || !mat.map) return false;
-        mat.shininess = 8;
+        if ('shininess' in mat) mat.shininess = 0;
+        if (mat.specular && mat.specular.setHex) mat.specular.setHex(0x000000);
         const image = mat.map.image;
         const pot = image && image.width > 0 && image.height > 0 && (image.width & (image.width - 1)) === 0 && (image.height & (image.height - 1)) === 0;
         mat.map.generateMipmaps = !!pot;
@@ -1119,6 +1133,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       globeContainer.addEventListener('wheel', preventScroll, { passive: false });
 
       return () => {
+        atlasDisposed = true;
+        if (atlasSurface) { if (atlasSurface.map) atlasSurface.map.dispose(); atlasSurface.dispose(); }
         globeContainer.removeEventListener('wheel', preventScroll);
         // Temporarily disabled double-click
         // if (globeContainer) {
@@ -1731,7 +1747,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     globeInstance.current && globeInstance.current.controls() && (globeInstance.current.controls().autoRotate = false);
     if (points.length > 1) {
       window.openHexCluster(points);
-      const focus = points[0];
+      // Center the selected cluster's actual displayed representative,
+      // not the oldest moment in the list.
+      const focus = {lat:d.lat,lng:d.lng};
       if (globeInstance.current && focus.lat != null) {
         const isMobile = window.innerWidth <= 640;
         const currentAlt = globeInstance.current.pointOfView().altitude;

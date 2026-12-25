@@ -170,13 +170,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   // Update timeline line width to span all entries (runs on layout change and resize/orientation)
   const updateTimelineLineWidth = React.useCallback(() => {
     const timelineLine = document.querySelector('.timeline-rail');
-    const entries = document.querySelectorAll('.tl-entry, .tl-year');
-    if (timelineLine && entries.length > 0) {
-      const totalWidth = Array.from(entries).reduce((acc, entry) => {
-        return acc + entry.offsetWidth + 14; // Include margin-right (--entry-gap)
-      }, 0) + 22; // Extra padding
-      timelineLine.style.width = `${Math.max(100, totalWidth)}px`;
-    }
+    if (timelineLine) timelineLine.style.width = ''; // use the actual track bounds
   }, []);
 
   // UseEffect to dynamically set timeline-line width and scroll to selected moment
@@ -225,7 +219,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     // Keep the same bounded scale on browsers with and without scroll animations.
     // A horizontal scroll container clips vertical overflow, so the focused
     // image must never exceed the allocated mobile media height.
-    const minScale = isTouch ? 0.82 : 0.64;
+    const minScale = isTouch ? 0.87 : 0.72;
     let entries = [];
     let slot = 176;
     let lastFocus0 = null;
@@ -246,10 +240,11 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
     };
 
-    const peakScale = isTouch ? 1 : 1.2;
+    const peakScale = 1;
     const range = peakScale - minScale;
     const invTwoSigma = 1 / (2 * 0.9 * 0.9);
     const playhead = document.querySelector('.era-playhead');
+    const compactDate = document.querySelector('.atlas-compact-date');
     let maxScroll = 0;
 
     const writeScale = (el, x) => {
@@ -301,6 +296,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
           };
           sync('.era-tick', 'year', closest.dataset.year, 'is-current');
           sync('.era-seg', 'era', closest.dataset.era, 'active');
+          if (compactDate && closest.dataset.date) compactDate.textContent = new Date(closest.dataset.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
         }
         lastFocus0 = closest;
       }
@@ -484,7 +480,6 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     if (!footer) return;
 
     const isTouch = document.documentElement.classList.contains('touch-ui');
-    const peek = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--atlas-peek")) || 148;
 
     let bandPointerId = null;
     let bandStartX = 0;
@@ -529,117 +524,32 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       bandDragging = false;
     };
 
-    let swipePointerId = null;
-    let swipeStartX = 0;
-    let swipeStartY = 0;
-    let axis = null;
-    let sheetDragging = false;
-    let sheetStartOffset = 0;
-    let lastY = 0;
-    let lastT = 0;
-    let velY = 0;
-
-    const collapsedOffset = () => Math.max(1, footer.offsetHeight - peek());
-
-    const applySheetOffset = (y) => {
-      const max = collapsedOffset();
-      const clamped = Math.max(0, Math.min(max, y));
-      footer.style.transition = 'none';
-      footer.style.transform = 'translateY(' + clamped + 'px)';
-      return clamped;
+    // On touch, vertically collapse/expand the story section only. The
+    // year rail stays at the bottom and never leaves a half-visible card.
+    let swipe = null;
+    const onTouchStart = event => {
+      if (!isTouch || event.touches.length !== 1) { swipe = null; return; }
+      const t = event.touches[0];
+      swipe = { x:t.clientX, y:t.clientY, axis:null };
     };
-
-    const finishSheet = () => {
-      if (!sheetDragging) {
-        swipePointerId = null;
-        axis = null;
-        return;
+    const onTouchMove = event => {
+      if (!swipe || event.touches.length !== 1) return;
+      const t = event.touches[0], dx=t.clientX-swipe.x, dy=t.clientY-swipe.y;
+      if (!swipe.axis && Math.max(Math.abs(dx),Math.abs(dy)) > 9) swipe.axis = Math.abs(dy)>Math.abs(dx)*1.15?'y':'x';
+      if (swipe.axis === 'y' && event.cancelable) event.preventDefault();
+    };
+    const onTouchEnd = event => {
+      if (swipe && swipe.axis === 'y' && event.changedTouches.length) {
+        const dy = event.changedTouches[0].clientY - swipe.y;
+        if (Math.abs(dy) >= 30) setIsExpanded(dy < 0);
       }
-      const max = collapsedOffset();
-      const offset = parseFloat(footer.style.transform.replace(/[^\d.-]/g, '')) || 0;
-      const progress = 1 - offset / max;
-      const expand = velY < -0.45 ? true : velY > 0.45 ? false : progress > 0.38;
-      footer.style.transition = 'transform 0.62s cubic-bezier(0.32, 0.72, 0, 1)';
-      footer.style.transform = expand ? 'translateY(0px)' : 'translateY(' + max + 'px)';
-      const settle = () => {
-        footer.style.transition = '';
-        footer.style.transform = '';
-        footer.removeEventListener('transitionend', settle);
-      };
-      footer.addEventListener('transitionend', settle);
-      setIsExpanded(expand);
-      sheetDragging = false;
-      swipePointerId = null;
-      axis = null;
-      velY = 0;
+      swipe = null;
     };
-
-    const onSheetMove = (clientX, clientY, event) => {
-      const dx = clientX - swipeStartX;
-      const dy = clientY - swipeStartY;
-      if (!axis) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
-        if (axis === 'y') {
-          sheetDragging = true;
-          sheetStartOffset = footer.classList.contains('is-expanded') ? 0 : collapsedOffset();
-          lastY = clientY;
-          lastT = performance.now();
-        }
-      }
-      if (axis !== 'y') return;
-      if (event && event.cancelable) event.preventDefault();
-      const now = performance.now();
-      velY = (clientY - lastY) / Math.max(1, now - lastT);
-      lastY = clientY;
-      lastT = now;
-      applySheetOffset(sheetStartOffset + dy);
-    };
-
-    const onFooterPointerDown = (event) => {
-      if (swipePointerId !== null) return;
-      swipePointerId = event.pointerId;
-      swipeStartX = event.clientX;
-      swipeStartY = event.clientY;
-      axis = null;
-      sheetDragging = false;
-      velY = 0;
-    };
-
-    const onFooterPointerMove = (event) => {
-      if (event.pointerId !== swipePointerId) return;
-      onSheetMove(event.clientX, event.clientY, event);
-    };
-
-    const onFooterTouchMove = (event) => {
-      const touch = event.touches && event.touches[0];
-      if (!touch) return;
-      if (swipePointerId === null) {
-        swipePointerId = 'touch';
-        swipeStartX = touch.clientX;
-        swipeStartY = touch.clientY;
-        axis = null;
-        sheetDragging = false;
-      }
-      onSheetMove(touch.clientX, touch.clientY, event);
-    };
-
-    const onFooterPointerUp = (event) => {
-      if (event.pointerId !== swipePointerId && swipePointerId !== 'touch') return;
-      finishSheet();
-    };
-
-    const onFooterTouchEnd = () => {
-      finishSheet();
-    };
-
-    footer.addEventListener('pointerdown', onFooterPointerDown, true);
-    footer.addEventListener('pointermove', onFooterPointerMove, true);
-    footer.addEventListener('pointerup', onFooterPointerUp, true);
-    footer.addEventListener('pointercancel', onFooterPointerUp, true);
-    footer.addEventListener('touchmove', onFooterTouchMove, { capture: true, passive: false });
-    footer.addEventListener('touchend', onFooterTouchEnd, true);
-    footer.addEventListener('touchcancel', onFooterTouchEnd, true);
+    const onTouchCancel = () => { swipe = null; };
+    footer.addEventListener('touchstart',onTouchStart,{capture:true,passive:true});
+    footer.addEventListener('touchmove',onTouchMove,{capture:true,passive:false});
+    footer.addEventListener('touchend',onTouchEnd,true);
+    footer.addEventListener('touchcancel',onTouchCancel,true);
 
     if (bandWrap) {
       bandWrap.addEventListener('pointerdown', onBandPointerDown);
@@ -649,13 +559,10 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     }
 
     return () => {
-      footer.removeEventListener('pointerdown', onFooterPointerDown, true);
-      footer.removeEventListener('pointermove', onFooterPointerMove, true);
-      footer.removeEventListener('pointerup', onFooterPointerUp, true);
-      footer.removeEventListener('pointercancel', onFooterPointerUp, true);
-      footer.removeEventListener('touchmove', onFooterTouchMove, true);
-      footer.removeEventListener('touchend', onFooterTouchEnd, true);
-      footer.removeEventListener('touchcancel', onFooterTouchEnd, true);
+      footer.removeEventListener('touchstart',onTouchStart,true);
+      footer.removeEventListener('touchmove',onTouchMove,true);
+      footer.removeEventListener('touchend',onTouchEnd,true);
+      footer.removeEventListener('touchcancel',onTouchCancel,true);
       if (bandWrap) {
         bandWrap.removeEventListener('pointerdown', onBandPointerDown);
         bandWrap.removeEventListener('pointermove', onBandPointerMove);
@@ -810,7 +717,8 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     'footer',
     { className: 'wip-footer' + (isExpanded ? ' is-expanded' : '') },
     React.createElement('button', {type:'button',className:'atlas-sheet-handle','aria-expanded':isExpanded,'aria-label':isExpanded?'Collapse timeline':'Expand timeline',onClick:()=>setIsExpanded(v=>!v)},
-      React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'})),
+      React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'}),
+      React.createElement('span',{className:'atlas-compact-date'},playheadMoment ? new Date(playheadMoment.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}) : 'Timeline')),
 
     React.createElement(
       'div',
@@ -941,7 +849,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
             className: `era-tick ${playheadYear === Number(y) ? 'is-current' : ''}`,
             'data-year':y,
             style: { left: `${yearToPercent(y)}%` },
-            onClick: (event) => { event.stopPropagation(); jumpToYear(y); },
+            onClick: (event) => { event.stopPropagation(); setIsExpanded(true); jumpToYear(y); },
             'aria-label': `Jump to ${y}`
           },
           String(y)
@@ -968,7 +876,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
               className: `era-seg era-seg--${era.key} ${activeEraKey === era.key ? 'active' : ''}`,
               'data-era':era.key,
               disabled:!filteredMoments.some(m=>eraKeyForDate(m.date)===era.key),
-              onClick: (event) => { event.stopPropagation(); jumpToEra(era); },
+              onClick: (event) => { event.stopPropagation(); setIsExpanded(true); jumpToEra(era); },
               'aria-label': `Jump to ${era.label}`
             },
             eraArt[era.key] && React.createElement('img',{className:'atlas-era-art',src:window.imageUrl(eraArt[era.key]),loading:'lazy',decoding:'async',alt:'',onError:e=>{e.currentTarget.style.display='none';}}),
