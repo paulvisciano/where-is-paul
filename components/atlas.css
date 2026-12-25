@@ -179,3 +179,59 @@ html.touch-ui .era-tick{position:relative;left:auto!important}
 }
 @media(max-width:340px){.atlas-brand h1{font-size:20px}.atlas-brand-mark{display:none}.atlas-brand-type>span{font-size:7px}}
 @media(max-height:560px) and (orientation:landscape){html.touch-ui{--atlas-peek:100px}.atlas-globe-tools{top:calc(max(10px,env(safe-area-inset-top,0px)) + 52px)}}
+
+
+/* Atlas polish: mobile card bounds, shared Sci-Fi Labs typography, surface pins. */
+.atlas-brand h1 {
+ font-family:var(--font-display);font-style:normal;font-weight:500;
+ color:#f8f6ef;font-size:clamp(24px,3vw,34px);letter-spacing:-.045em;
+ line-height:1.1;text-shadow:0 2px 10px #000e;
+}
+.atlas-brand h1 em{font-style:italic;font-weight:550;color:var(--atlas-gold-bright)}
+.atlas-brand-type>span{font:500 9px/1.25 var(--font-mono);color:#c8d1db;letter-spacing:.11em;margin-top:5px}
+.atlas-brand-mark{border:1.5px solid #fbc365;background:#0a1019e8;box-shadow:0 0 12px #fbc36524,inset 0 0 10px #fbc3650e}
+.filter-topbar::before{inset:0 0 -22px;background:linear-gradient(180deg,#040810fa 0%,#040810eb 65%,transparent 100%)}
+.atlas-header-actions .search-toggle,.atlas-header-actions .filter-toggle.filter-toggle--icon{background:#0c1420ed}
+html.touch-ui .timeline-scroll{padding-top:29px;padding-bottom:8px;overflow-x:auto;overflow-y:hidden}
+html.touch-ui .tl-entry__media{animation:none!important;transform-origin:center bottom}
+html.touch-ui .tl-entry.is-focus-0 .tl-entry__media,html.touch-ui .tl-entry.selected .tl-entry__media{box-shadow:0 0 0 2px #ffd889,0 0 17px #ffbc4866,0 10px 24px #000b}
+html.touch-ui .atlas-sheet-handle{height:15px;min-height:15px}
+html.touch-ui .timeline-track{padding-inline:max(15px,calc((100vw - var(--entry-w))/2))}
+html.touch-ui .wip-footer{bottom:0}
+.globe-photo-pin{--atlas-pin-size:46px;--atlas-pin-tail-size:20px;--atlas-pin-scale:1}
+.touch-ui .globe-photo-pin{--atlas-pin-size:var(--touch-pin);--atlas-pin-tail-size:23px;min-width:var(--atlas-pin-size);min-height:var(--atlas-pin-size)}
+.globe-photo-pin-face{
+ width:var(--atlas-pin-size);height:calc(var(--atlas-pin-size) + var(--atlas-pin-tail-size));position:relative;
+ transform:translate(-50%,-100%) scale(var(--atlas-pin-scale));transform-origin:50% 100%;
+ isolation:isolate;overflow:visible
+}
+.globe-photo-pin .globe-photo-pin-inner{
+ width:var(--atlas-pin-size);height:var(--atlas-pin-size);position:relative;z-index:2;
+ border:2.5px solid #ffc84d;box-sizing:border-box;
+ box-shadow:0 0 0 1px #392307,0 4px 14px #000b,0 0 12px #ffbd462e;
+ background:#0b131e
+}
+.globe-photo-pin-inner img{filter:saturate(1.06) contrast(1.045)}
+.atlas-pin-tail{position:absolute;top:calc(var(--atlas-pin-size) - 2px);left:50%;width:calc(var(--atlas-pin-size)*.36);height:calc(var(--atlas-pin-tail-size) + 2px);transform:translateX(-50%);pointer-events:none;z-index:1}
+.atlas-pin-tail::before{content:"";position:absolute;inset:0 0 3px;background:linear-gradient(90deg,#bd6b0a 0%,#ffb727 25%,#fff3b5 50%,#ffc13a 69%,#b7670a 100%);clip-path:polygon(0 0,100% 0,68% 37%,55% 94%,45% 94%,32% 37%);filter:drop-shadow(0 2px 5px #ffae3377)}
+.atlas-pin-tail::after{content:"";position:absolute;bottom:0;left:50%;width:7px;height:7px;transform:translateX(-50%);border-radius:50%;background:#fff4cf;border:1.5px solid #ffca51;box-shadow:0 0 0 2px #ffc34c33,0 0 11px 3px #ffb02f99}
+.globe-photo-pin-count{
+ z-index:3;bottom:calc(var(--atlas-pin-tail-size) + 1px);right:-5px;
+ min-width:20px;height:20px;line-height:20px;padding:0 5px;
+ border-radius:20px;background:#ffc64b;color:#1b1205;font:700 11px/20px var(--font-mono);
+ box-shadow:0 0 0 1.5px #23170b,0 2px 5px #0007
+}
+.globe-photo-pin.is-selected .globe-photo-pin-inner,.globe-photo-pin:focus-visible .globe-photo-pin-inner{border-color:#fff0b0;box-shadow:0 0 0 2px #ffd88977,0 0 18px #ffc34ccc,0 4px 16px #000c}
+.globe-photo-pin:focus-visible{outline:none}
+@media(max-width:640px){
+ .atlas-brand h1{font-size:clamp(20px,5.8vw,28px);letter-spacing:-.055em}
+ .atlas-brand-type>span{font-size:clamp(7px,1.85vw,9px);letter-spacing:.08em}
+ .atlas-brand-mark{width:32px;height:32px;flex-basis:32px}
+}
+@media(max-width:640px) and (orientation:portrait){
+ html.touch-ui{--entry-w:clamp(178px,60vw,300px);--img-h:clamp(158px,29dvh,290px);--touch-pin:52px}
+ html.touch-ui #globeViz{top:46px;height:68dvh}
+ html.touch-ui #globeViz::after{height:16%}
+}
+@media(max-width:340px){.atlas-brand h1{font-size:19px}.atlas-brand-type>span{font-size:7px}.atlas-brand-mark{display:none}}
+@media(max-height:560px) and (orientation:landscape){html.touch-ui .timeline-scroll{padding-top:20px}}

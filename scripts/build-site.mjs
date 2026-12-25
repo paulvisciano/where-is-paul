@@ -59,9 +59,68 @@ async function optimizeImage({ key, file }) {
   return { key, destination, bytesSaved: size - webp.length };
 }
 
+
+async function buildAtlasTexture() {
+  const root = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/';
+  const w = 4096, h = 2048;
+  const load = async url => {
+    const response = await fetch(url, {signal: AbortSignal.timeout(20_000)});
+    if (!response.ok) throw new Error('HTTP ' + response.status + ': ' + url);
+    return Buffer.from(await response.arrayBuffer());
+  };
+  const day = await load(root + 'earth-blue-marble.jpg');
+  let night = null;
+  try { night = await load(root + 'earth-night.jpg'); }
+  catch (e) { console.warn('Atlas night lights unavailable: ' + e.message); }
+  const raw = input => sharp(input).resize(w,h,{fit:'fill'}).removeAlpha().toColourspace('srgb').raw().toBuffer();
+  const dayPixels = await raw(day), nightPixels = night ? await raw(night) : null;
+  const rgb = Buffer.alloc(w*h*3);
+  for (let i=0; i<rgb.length; i+=3) {
+    const r=dayPixels[i],g=dayPixels[i+1],b=dayPixels[i+2];
+    const ocean=b>g*1.13 && b>r*1.16;
+    let rr=ocean?5+r*.62:9+r*.82;
+    let gg=ocean?12+g*.76:11+g*.85;
+    let bb=ocean?22+b*.90:10+b*.75;
+    if(nightPixels){
+      const light=Math.pow(Math.max(0,Math.min(1,(Math.min(nightPixels[i],nightPixels[i+1])-44)/211)),1.15);
+      rr+=(255-rr)*light*.88;gg+=(222-gg)*light*.79;bb+=(140-bb)*light*.50;
+    }
+    rgb[i]=Math.min(255,Math.round(rr));rgb[i+1]=Math.min(255,Math.round(gg));rgb[i+2]=Math.min(255,Math.round(bb));
+  }
+  let image = sharp(rgb,{raw:{width:w,height:h,channels:3}});
+  try {
+    // Natural Earth 1:110m outlines distributed with the Globe.GL examples.
+    // Rasterizing the boundaries avoids covering or intercepting photo pins.
+    const data=JSON.parse((await load('https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson')).toString('utf8'));
+    const parts=[];
+    for(const feature of data.features || []){
+      const geom=feature.geometry;
+      if(!geom)continue;
+      const polys=geom.type==='Polygon'?[geom.coordinates]:geom.type==='MultiPolygon'?geom.coordinates:[];
+      for(const poly of polys){
+        for(const ring of poly){
+          let d='',prev=null;
+          for(const coord of ring){
+            const lon=coord[0],lat=coord[1];
+            const x=((lon+180)/360*w).toFixed(1),y=((90-lat)/180*h).toFixed(1);
+            d+=(prev===null||Math.abs(lon-prev)>180?'M':'L')+x+' '+y+' ';
+            prev=lon;
+          }
+          if(d)parts.push('<path d="'+d+'"/>');
+        }
+      }
+    }
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><g fill="none" stroke="#c4d9da" stroke-opacity=".33" stroke-width="1.15" stroke-linejoin="round">'+parts.join('')+'</g></svg>';
+    image=image.composite([{input:Buffer.from(svg)}]);
+  }catch(e){console.warn('Atlas boundary layer unavailable: '+e.message);}
+  await image.webp({quality:88,effort:4}).toFile(path.join(output,'assets','atlas-earth-v3.webp'));
+  console.log('Generated 4096×2048 geographic Atlas Earth texture.');
+}
+
 await rm(output, { recursive: true, force: true });
 await mkdir(path.join(output, imageDirectory), { recursive: true });
 await Promise.all(publicEntries.map(entry => cp(entry, path.join(output, entry), { recursive: true })));
+await buildAtlasTexture().catch(error => console.warn('Atlas texture fallback: ' + error.message));
 
 const files = (await Promise.all(['assets', 'characters', 'components', 'moments'].map(listFiles))).flat().sort();
 const sources = await collectImages(files);

@@ -222,11 +222,9 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     if (!container) return;
     let raf = null;
     const isTouch = document.documentElement.classList.contains('touch-ui');
-    const cssView = isTouch && window.CSS && (
-      CSS.supports('animation-timeline', 'view()')
-      || CSS.supports('animation-timeline: view()')
-      || CSS.supports('animation-timeline', 'view(inline)')
-    );
+    // Keep the same bounded scale on browsers with and without scroll animations.
+    // A horizontal scroll container clips vertical overflow, so the focused
+    // image must never exceed the allocated mobile media height.
     const minScale = isTouch ? 0.82 : 0.64;
     let entries = [];
     let slot = 176;
@@ -248,7 +246,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
     };
 
-    const peakScale = isTouch ? 1.12 : 1.2;
+    const peakScale = isTouch ? 1 : 1.2;
     const range = peakScale - minScale;
     const invTwoSigma = 1 / (2 * 0.9 * 0.9);
     const playhead = document.querySelector('.era-playhead');
@@ -277,7 +275,6 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
           closestDist = dist;
           closest = el;
         }
-        if (cssView) continue;
         if (dist > near) {
           writeScale(el, minScale);
           continue;

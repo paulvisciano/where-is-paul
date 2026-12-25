@@ -145,7 +145,7 @@ window.resolveGlobeImage = (m) => {
   return window.withBase ? window.withBase(src) : src;
 };
 
-window.buildGlobePhotoPins = (posts) => {
+window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
   const groups = new Map();
   (posts || []).forEach(function(post) {
     if (!post || !post.location) return;
@@ -154,8 +154,24 @@ window.buildGlobePhotoPins = (posts) => {
     if (bucket) bucket.push(post);
     else groups.set(key, [post]);
   });
+  // At overview zooms, merge nearby location groups rather than stack
+  // dozens of photos on the same small area. The anchor is a real moment.
+  const geographicGroups = [];
+  const distanceKm = (a, b) => {
+    const rad = Math.PI / 180;
+    const dLat = (a.lat - b.lat) * rad, dLng = (a.lng - b.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 12742 * Math.asin(Math.min(1, Math.sqrt(Math.max(0, h))));
+  };
+  Array.from(groups.values()).sort((a,b) => b.length - a.length).forEach(group => {
+    const anchor = group[group.length - 1].location;
+    const existing = radiusKm > 0 && geographicGroups.find(g => distanceKm(g.anchor, anchor) <= radiusKm);
+    if (existing) existing.posts.push(...group);
+    else geographicGroups.push({anchor, posts: group.slice()});
+  });
   const pins = [];
-  groups.forEach(function(group) {
+  geographicGroups.forEach(function(cluster) {
+    const group = cluster.posts;
     const sorted = group.slice().sort(function(a, b) {
       return new Date(b.date) - new Date(a.date);
     });
@@ -172,7 +188,9 @@ window.buildGlobePhotoPins = (posts) => {
       id: chosen.id,
       image: image,
       title: chosen.title || chosen.timelineHighlight || '',
-      locationName: chosen.location.name || '',
+      locationName: new Set(sorted.map(p => p.location.name)).size > 1
+        ? new Set(sorted.map(p => p.location.name)).size + ' nearby places'
+        : chosen.location.name || '',
       count: sorted.length,
       ids: sorted.map(function(p) { return p.id; }),
       moments: sorted.map(function(p) {
@@ -191,10 +209,11 @@ window.buildGlobePhotoPins = (posts) => {
 window.createGlobePhotoPin = (d) => {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = 'globe-photo-pin';
+  el.className = 'globe-photo-pin' + (d.selected ? ' is-selected' : '');
   el.dataset.id = d.id || '';
   el.dataset.ids = (d.ids || []).join(',');
-  el.setAttribute('aria-label', d.title || 'Moment');
+  el.setAttribute('aria-label', [d.locationName, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean).join(', '));
+  el.title = [d.locationName, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean).join(' · ');
   // Wrapper holds translate(-50%,-50%) + counter-scale; badge sits as a
   // sibling of the clipped inner so it lands on the rim, not cut off.
   const face = document.createElement('span');
@@ -208,6 +227,10 @@ window.createGlobePhotoPin = (d) => {
   img.draggable = false;
   inner.appendChild(img);
   face.appendChild(inner);
+  const tail = document.createElement('span');
+  tail.className = 'atlas-pin-tail';
+  tail.setAttribute('aria-hidden','true');
+  face.appendChild(tail);
   if (d.count > 1) {
     const badge = document.createElement('span');
     badge.className = 'globe-photo-pin-count';
@@ -446,6 +469,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   selectedIdRef.current = selectedId;
   const highlightedPointIdsRef = React.useRef(new Set());
   const hexLodRef = React.useRef({ resolution: null, altitude: null });
+  const pinLodRef = React.useRef({ radius: null, posts: [] });
   const hexClusterRef = React.useRef(null);
   const hexClusterSheetRef = React.useRef(null);
   const [hexCluster, setHexCluster] = React.useState(null);
@@ -839,13 +863,14 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     let hexBinResolution;
     let hexAltitude;
 
+    // Stay length remains encoded by hex color, not by tall extrusions.
+    // Flat surface markers let the photographic pins read as the main layer.
     if (isMobile) {
-      if (altitude >= 1.5) { hexBinResolution = 3; hexAltitude = 0.12; }
-      else { hexBinResolution = 3; hexAltitude = 0.09; }
+      hexBinResolution = altitude >= 1.5 ? 3 : 4;
+      hexAltitude = altitude >= 1.5 ? 0.009 : 0.015;
     } else {
-      if (altitude >= 1.6) { hexBinResolution = 3; hexAltitude = 0.11; }
-      else if (altitude >= 0.85) { hexBinResolution = 3; hexAltitude = 0.09; }
-      else { hexBinResolution = 4; hexAltitude = 0.07; }
+      hexBinResolution = altitude >= 1.6 ? 3 : 4;
+      hexAltitude = altitude >= 1.6 ? 0.009 : 0.015;
     }
 
     const prev = hexLodRef.current;
@@ -857,6 +882,16 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     }
     hexLodRef.current = { resolution: hexBinResolution, altitude: hexAltitude };
 
+    // Hysteresis prevents repeated rebuilding while zooming around a threshold.
+    const previousRadius = pinLodRef.current.radius;
+    const radius = altitude >= (previousRadius === 450 ? 1.68 : 1.85) ? 450
+      : altitude >= (previousRadius === 160 ? 0.82 : 0.98) ? 160 : 0;
+    if (radius !== previousRadius) {
+      pinLodRef.current.radius = radius;
+      const pins = window.buildGlobePhotoPins(pinLodRef.current.posts, radius);
+      pins.forEach(pin => { pin.selected = !!selectedIdRef.current && pin.ids.includes(selectedIdRef.current); });
+      globeInstance.current.htmlElementsData(pins);
+    }
     const canRotate = altitude > 2.0 && !selectedIdRef.current && !hexClusterRef.current;
     globeInstance.current.controls().autoRotate = canRotate;
 
@@ -867,11 +902,10 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     // 44px and not counter-scaled (hover gallery is desktop-only).
     const viz = document.getElementById('globeViz');
     if (viz && document.documentElement.classList.contains('touch-ui')) {
-      const rawScale = altitude / 2.5;
-      const scale = Math.max(1.0, Math.min(1.8, rawScale));
+      const scale = Math.max(0.86, Math.min(1.08, 0.86 + altitude * 0.075));
       const pins = viz.querySelectorAll('.globe-photo-pin-face');
       pins.forEach(function (face) {
-        face.style.transform = 'translate(-50%, -50%) scale(' + scale + ')';
+        face.style.setProperty('--atlas-pin-scale', String(scale));
       });
     }
   };
@@ -881,23 +915,23 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       globeInstance.current = Globe({
         rendererConfig: { antialias: true, alpha: true, powerPreference: 'high-performance' }
       })
-        .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
-        .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
-        .pointOfView({ lat: 0, lng: 0, altitude: document.documentElement.classList.contains('touch-ui') ? 2.35 : 2.0 }, 0)
+        .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg')
+        .backgroundImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/night-sky.png')
+        .pointOfView({ lat: 0, lng: 0, altitude: document.documentElement.classList.contains('touch-ui') ? 2.8 : 2.2 }, 0)
         .hexBinPointsData([])
         .hexBinPointLat('lat')
         .hexBinPointLng('lng')
         .hexBinPointWeight('weight')
         .hexBinResolution(3)
         .hexMargin(0.1)
-        .hexAltitude(0.11)
+        .hexAltitude(0.009)
         .hexTopColor(hexColorForBin)
         .hexSideColor(hexSideColorForBin)
         .hexLabel(d => `${Math.round(d.sumWeight)} days`)
         .htmlElementsData([])
         .htmlLat('lat')
         .htmlLng('lng')
-        .htmlAltitude(0.12)
+        .htmlAltitude(0.018)
         .htmlTransitionDuration(0)
         .htmlElement(window.createGlobePhotoPin)
         .ringsData([])
@@ -929,7 +963,29 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // Expose globe instance to window
       window.globeInstance = globeInstance.current;
 
-      window.applyGlobePixelRatio(globeInstance.current, document.getElementById('globeViz'));
+      const atlasGlobe = globeInstance.current;
+      // The optional production texture is a geographically aligned blend of
+      // Blue Marble and city lights, generated at build time. The base globe
+      // remains usable with Blue Marble even if that asset is unavailable.
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v3.webp') : '/assets/atlas-earth-v3.webp';
+      const atlasTexture = new Image();
+      atlasTexture.onload = () => { if (globeInstance.current === atlasGlobe) atlasGlobe.globeImageUrl(atlasTextureUrl); };
+      atlasTexture.src = atlasTextureUrl;
+      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#48aeea');
+      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.095);
+      if (typeof atlasGlobe.labelsData === 'function') {
+        const labels = [
+          {lat:55,lng:-109,name:'NORTH AMERICA'}, {lat:-14,lng:-61,name:'SOUTH AMERICA'},
+          {lat:54,lng:26,name:'EUROPE'}, {lat:6,lng:22,name:'AFRICA'},
+          {lat:53,lng:97,name:'ASIA'}, {lat:-25,lng:134,name:'AUSTRALIA'},
+          {lat:27,lng:-40,name:'ATLANTIC'}, {lat:10,lng:-151,name:'PACIFIC'},
+          {lat:-23,lng:80,name:'INDIAN OCEAN'}
+        ];
+        atlasGlobe.labelLat('lat').labelLng('lng').labelText('name')
+          .labelSize(0.9).labelDotRadius(0).labelAltitude(0.005)
+          .labelColor(() => 'rgba(208,226,238,0.48)').labelsData(labels);
+      }
+      window.applyGlobePixelRatio(atlasGlobe, document.getElementById('globeViz'));
       onZoomHandler();
 
       const signalGlobeReady = function() {
@@ -942,10 +998,14 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         if (!g) return;
         const mat = typeof g.globeMaterial === 'function' ? g.globeMaterial() : null;
         if (!mat || !mat.map) return false;
-        mat.shininess = 5;
-        mat.map.generateMipmaps = false;
-        mat.map.minFilter = THREE.LinearFilter;
+        mat.shininess = 8;
+        const image = mat.map.image;
+        const pot = image && image.width > 0 && image.height > 0 && (image.width & (image.width - 1)) === 0 && (image.height & (image.height - 1)) === 0;
+        mat.map.generateMipmaps = !!pot;
+        mat.map.minFilter = pot ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
         mat.map.magFilter = THREE.LinearFilter;
+        const renderer = g.renderer && g.renderer();
+        if (renderer && renderer.capabilities) mat.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         mat.map.needsUpdate = true;
         return true;
       };
@@ -1164,7 +1224,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       }));
 
       globeInstance.current.hexBinPointsData(hexBinData);
-      globeInstance.current.htmlElementsData(window.buildGlobePhotoPins(filteredPosts));
+      pinLodRef.current.posts = filteredPosts;
+      pinLodRef.current.radius = null;
       onZoomHandler();
     }
   }, [selectedTag, selectedYear]);
@@ -1869,7 +1930,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         { className: 'filter-topbar' },
         React.createElement('div',{className:'atlas-brand'},
           React.createElement('span',{className:'atlas-brand-mark','aria-hidden':'true'},React.createElement('svg',{width:21,height:21,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('path',{d:'m20 4-6 16-3-7-7-3 16-6Z'}))),
-          React.createElement('div',{className:'atlas-brand-type'},React.createElement('h1',null,'Where is Paul?'),React.createElement('span',null,'Places · People · Stories · Eras'))),
+          React.createElement('div',{className:'atlas-brand-type'},React.createElement('h1',null,'Where is ',React.createElement('em',null,'Paul?')),React.createElement('span',null,'Sci-Fi Labs · Spatial Atlas'))),
         React.createElement('div',{className:'atlas-header-actions'},
           React.createElement('button',{type:'button',className:'search-toggle atlas-search-toggle'+(searchOpen?' is-open':''),'aria-label':searchOpen?'Close search':'Search','aria-expanded':searchOpen,'aria-controls':searchOpen?'atlas-search-panel':undefined,title:'Search',onClick:()=>{setIsDrawerOpen(false);setSearchOpen(v=>!v);setSearchQuery('');}},
             React.createElement('svg',{width:21,height:21,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round','aria-hidden':'true'},React.createElement('circle',{cx:11,cy:11,r:7}),React.createElement('path',{d:'m16 16 5 5'}))),
@@ -2002,7 +2063,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     React.createElement('div',{className:'atlas-globe-tools',role:'group','aria-label':'Globe controls'},
       React.createElement('button',{type:'button',title:'Toggle timeline','aria-label':'Toggle timeline',onClick:()=>{const f=document.querySelector('.wip-footer');window.dispatchEvent(new Event(f && f.classList.contains('is-expanded')?'wip-footer-collapse':'wip-footer-expand'));}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'}))),
-      React.createElement('button',{type:'button',title:'World view','aria-label':'Zoom out to world view',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({lat:p.lat,lng:p.lng,altitude:2.4},650);}},
+      React.createElement('button',{type:'button',title:'World view','aria-label':'Zoom out to world view',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({lat:p.lat,lng:p.lng,altitude:document.documentElement.classList.contains('touch-ui')?2.8:2.2},650);}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':'true'},React.createElement('circle',{cx:12,cy:12,r:9}),React.createElement('ellipse',{cx:12,cy:12,rx:4,ry:9}),React.createElement('path',{d:'M3 12h18M5 7h14M5 17h14'}))),
       React.createElement('button',{type:'button',title:'Latest story','aria-label':'Open latest story',onClick:()=>{window.dispatchEvent(new Event('wip-footer-expand'));if(onLatest)onLatest();}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m21 3-7 18-3.5-7.5L3 10l18-7Z'})))
