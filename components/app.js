@@ -459,15 +459,15 @@ window.App = () => {
       setSelectedTag,
       selectedYear,
       setSelectedYear,
-      setZoomCallback
+      setZoomCallback,
+      onLatest: handleLocationButtonClick
     }),
     React.createElement(window.Footer, {
       handleTimelineClick: handleMomentSelection, // Pass the unified function
       selectedId,
       setSelectedId,
       selectedTag,
-      selectedYear,
-      onLatest: handleLocationButtonClick
+      selectedYear
     }),
     React.createElement(
       'button',

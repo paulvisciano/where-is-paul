@@ -106,7 +106,7 @@ window.collectMomentGallery = (moment) => {
   return items;
 };
 
-window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, selectedYear, onLatest }) => {
+window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, selectedYear }) => {
   const [isExpanded, setIsExpanded] = React.useState(
     () => document.documentElement.classList.contains('touch-ui')
   );
@@ -787,14 +787,10 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   // Era definitions for the minimap
   const ERAS = ERA_DEFS;
   const eraArt = Object.fromEntries(ERAS.map(era => {
-    const m = (window.momentsInTime || []).find(m => eraKeyForDate(m.date) === era.key && !m.isComic && m.image);
+    const moments = (window.momentsInTime || []).filter(m => eraKeyForDate(m.date) === era.key && !m.isComic && m.image);
+    const m = moments.find(m => m.stayDuration >= 30) || moments[0];
     return [era.key, m ? resolveImg(m.image) : null];
   }));
-  const dockIcon = kind => React.createElement('svg', {width:22,height:22,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true'},
-    kind === 'globe' ? [React.createElement('circle',{key:'c',cx:12,cy:12,r:9}),React.createElement('ellipse',{key:'e',cx:12,cy:12,rx:4,ry:9}),React.createElement('path',{key:'p',d:'M3 12h18'})] :
-    kind === 'timeline' ? [React.createElement('rect',{key:'r',x:3,y:5,width:18,height:14,rx:2}),React.createElement('path',{key:'p',d:'M8 5v14M16 5v14'})] :
-    React.createElement('path',{d:'m21 3-7 18-3.5-7.5L3 10l18-7Z'}));
-
   // Years that get a tick on the minimap (every year that has entries, deduped)
   const minimapYears = years.length > 0
     ? [...new Set(years)].sort((a, b) => a - b)
@@ -813,12 +809,11 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   const playheadPercent = playheadMoment ? window.minimapDateToPercent(playheadMoment.date) : null;
   const playheadYear = playheadMoment ? new Date(playheadMoment.date).getUTCFullYear() : null;
 
-  return React.createElement(React.Fragment, null,
-    React.createElement(
+  return React.createElement(
     'footer',
     { className: 'wip-footer' + (isExpanded ? ' is-expanded' : '') },
     React.createElement('button', {type:'button',className:'atlas-sheet-handle','aria-expanded':isExpanded,'aria-label':isExpanded?'Collapse timeline':'Expand timeline',onClick:()=>setIsExpanded(v=>!v)},
-      React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'}),React.createElement('span',null,'Life timeline')),
+      React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'})),
 
     React.createElement(
       'div',
@@ -857,6 +852,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                     ? resolveImg(moment.cover || (moment.fullLink.replace(/\/$/, '') + '/cover.webp'))
                     : null;
                   const imgSrc = coverThumb || resolveImg(moment.image);
+                  const galleryCount = !isComic ? window.collectMomentGallery(moment).length : 0;
 
                   return React.createElement(
                     'article',
@@ -902,6 +898,8 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                       !isComic && moment.location && moment.location.name && React.createElement('span', {className:'atlas-location-chip',title:moment.location.name},
                         React.createElement('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,'aria-hidden':'true'},React.createElement('path',{d:'M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z'}),React.createElement('circle',{cx:12,cy:10,r:2})),
                         React.createElement('span',null,shortLocation(moment.location.name))),
+                      galleryCount > 1 && React.createElement('span',{className:'atlas-photo-count','aria-label':galleryCount+' photos'},
+                        React.createElement('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,'aria-hidden':'true'},React.createElement('rect',{x:3,y:3,width:18,height:18,rx:2}),React.createElement('circle',{cx:8.5,cy:8.5,r:1.5}),React.createElement('path',{d:'m21 15-5-5L5 21'})),String(galleryCount)),
                       React.createElement(
                         'div',
                         { className: 'tl-entry__card' },
@@ -910,6 +908,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                           { className: 'tl-entry__title', title: fullDateRange },
                           moment.timelineHighlight || moment.title
                         ),
+                        !isComic && moment.tags && moment.tags.length > 0 && React.createElement('div',{className:'atlas-card-tags'},moment.tags.slice(0,3).join(' · ')),
                         React.createElement(
                           'div',
                           { className: 'tl-entry__meta' },
@@ -991,12 +990,6 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
           playheadYear != null && React.createElement('span', { className: 'era-playhead__year' }, String(playheadYear))
         )
       )
-    )
-    ),
-    React.createElement('nav',{className:'atlas-dock','aria-label':'Explore the atlas'},
-      React.createElement('button',{type:'button','aria-pressed':!isExpanded,className:!isExpanded?'active':'',onClick:()=>setIsExpanded(false)},dockIcon('globe'),React.createElement('span',null,'Globe')),
-      React.createElement('button',{type:'button','aria-pressed':isExpanded,className:isExpanded?'active':'',onClick:()=>setIsExpanded(true)},dockIcon('timeline'),React.createElement('span',null,'Timeline')),
-      React.createElement('button',{type:'button',onClick:()=>{setIsExpanded(true);if(onLatest)onLatest();}},dockIcon('latest'),React.createElement('span',null,'Latest'))
     )
   );
 };

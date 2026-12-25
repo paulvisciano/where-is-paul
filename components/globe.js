@@ -353,7 +353,7 @@ window.HexClusterSheet = ({ moments, onClose, onSelect, sheetRef }) => {
   );
 };
 
-window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, setSelectedTag, selectedYear, setSelectedYear, setZoomCallback }) => {
+window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, setSelectedTag, selectedYear, setSelectedYear, setZoomCallback, onLatest }) => {
   if (typeof window.momentsInTime === 'undefined') {
     return React.createElement('div', null, 'Error: Data not loaded');
   }
@@ -548,6 +548,10 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         setPopoverContent(null);
         setSelectedId(null);
       }
+      if (!event.target.closest('.filter-topbar')) {
+        setSearchOpen(false);
+        setSearchQuery('');
+      }
       if (isDrawerOpen && drawerRef.current && !drawerRef.current.querySelector('.filter-drawer-inner')?.contains(event.target) && !event.target.closest('.filter-toggle') && !event.target.closest('.filter-active-chips')) {
         setIsDrawerOpen(false);
       }
@@ -557,7 +561,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
 
     const handleTouchStart = (event) => {
-      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-dock') || event.target.closest('.filter-topbar'))) {
+      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-globe-tools') || event.target.closest('.filter-topbar'))) {
         return;
       }
       const expandedFooter = document.querySelector('.wip-footer.is-expanded');
@@ -623,7 +627,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
 
     const handleTouchMove = (event) => {
-      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-dock') || event.target.closest('.filter-topbar'))) {
+      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-globe-tools') || event.target.closest('.filter-topbar'))) {
         return;
       }
       if (document.documentElement.classList.contains('touch-ui') && touchStartX.current !== null && touchStartY.current !== null) {
@@ -698,7 +702,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dt < 300 && dist < 10) {
           const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
-          const isChrome = target && (target.closest('.hex-cluster-backdrop') || target.closest('.hex-cluster-sheet') || target.closest('.filter-drawer') || target.closest('.overlay') || target.closest('.popover') || target.closest('.atlas-dock') || target.closest('.filter-topbar'));
+          const isChrome = target && (target.closest('.hex-cluster-backdrop') || target.closest('.hex-cluster-sheet') || target.closest('.filter-drawer') || target.closest('.overlay') || target.closest('.popover') || target.closest('.atlas-globe-tools') || target.closest('.filter-topbar'));
           if (!isChrome) {
             window.dispatchEvent(new Event('wip-footer-collapse'));
           }
@@ -879,7 +883,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       })
         .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
         .backgroundImageUrl('//unpkg.com/three-globe/example/img/night-sky.png')
-        .pointOfView({ lat: 0, lng: 0, altitude: 2.0 }, 0)
+        .pointOfView({ lat: 0, lng: 0, altitude: document.documentElement.classList.contains('touch-ui') ? 2.35 : 2.0 }, 0)
         .hexBinPointsData([])
         .hexBinPointLat('lat')
         .hexBinPointLng('lng')
@@ -1866,9 +1870,30 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         React.createElement('div',{className:'atlas-brand'},
           React.createElement('span',{className:'atlas-brand-mark','aria-hidden':'true'},React.createElement('svg',{width:21,height:21,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('path',{d:'m20 4-6 16-3-7-7-3 16-6Z'}))),
           React.createElement('div',{className:'atlas-brand-type'},React.createElement('h1',null,'Where is Paul?'),React.createElement('span',null,'Places · People · Stories · Eras'))),
-        React.createElement(
+        React.createElement('div',{className:'atlas-header-actions'},
+          React.createElement('button',{type:'button',className:'search-toggle atlas-search-toggle'+(searchOpen?' is-open':''),'aria-label':searchOpen?'Close search':'Search','aria-expanded':searchOpen,'aria-controls':searchOpen?'atlas-search-panel':undefined,title:'Search',onClick:()=>{setIsDrawerOpen(false);setSearchOpen(v=>!v);setSearchQuery('');}},
+            React.createElement('svg',{width:21,height:21,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round','aria-hidden':'true'},React.createElement('circle',{cx:11,cy:11,r:7}),React.createElement('path',{d:'m16 16 5 5'}))),
+          React.createElement(
+            'button',
+            {
+              className: `filter-toggle filter-toggle--icon ${isDrawerOpen ? 'is-open' : ''} ${activeFilters.length > 0 ? 'is-active' : ''}`,
+              onClick: () => { setIsDrawerOpen(!isDrawerOpen); setSearchOpen(false); setSearchQuery(''); },
+              'aria-label': 'Filters',
+              'aria-expanded': isDrawerOpen ? 'true' : 'false',
+              'aria-controls': 'filter-drawer',
+              type: 'button'
+            },
+            React.createElement('span', { className: 'filter-toggle-icon' },
+              React.createElement('svg', { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+                React.createElement('path', { d: 'M3 4h18l-7 8v7l-4 2v-9L3 4z' })
+              )
+            ),
+            activeFilters.length > 0 ? React.createElement('span', { className: 'filter-toggle-badge' }, activeFilters.length) : null
+          )
+        ),
+        searchOpen && React.createElement(
           'div',
-          { className: 'search-combo' + (searchOpen ? ' is-open' : '') },
+          { className: 'search-combo is-open atlas-search-panel', id: 'atlas-search-panel' },
           React.createElement('span', { className: 'search-combo__icon', 'aria-hidden': 'true' },
             React.createElement('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
               React.createElement('circle', { cx: 11, cy: 11, r: 7 }),
@@ -1901,23 +1926,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
               }
             }
           }),
-          React.createElement(
-            'button',
-            {
-              className: `filter-toggle filter-toggle--icon ${isDrawerOpen ? 'is-open' : ''} ${activeFilters.length > 0 ? 'is-active' : ''}`,
-              onClick: () => { setIsDrawerOpen(!isDrawerOpen); setSearchOpen(false); },
-              'aria-label': 'Filters',
-              'aria-expanded': isDrawerOpen ? 'true' : 'false',
-              'aria-controls': 'filter-drawer',
-              type: 'button'
-            },
-            React.createElement('span', { className: 'filter-toggle-icon' },
-              React.createElement('svg', { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
-                React.createElement('path', { d: 'M3 4h18l-7 8v7l-4 2v-9L3 4z' })
-              )
-            ),
-            activeFilters.length > 0 ? React.createElement('span', { className: 'filter-toggle-badge' }, activeFilters.length) : null
-          ),
+          React.createElement('button',{type:'button',className:'atlas-search-close','aria-label':'Close search',onClick:()=>{setSearchOpen(false);setSearchQuery('');}},
+            React.createElement('svg',{width:19,height:19,viewBox:'0 0 24 24',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round','aria-hidden':'true'},React.createElement('path',{d:'M6 6l12 12M18 6 6 18'}))),
           searchOpen && searchQuery.trim() ? React.createElement(
             'div',
             { className: 'search-palette search-palette--docked', onMouseDown: (e) => e.preventDefault() },
@@ -1988,6 +1998,14 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
           'Clear all'
         )
       )
+    ),
+    React.createElement('div',{className:'atlas-globe-tools',role:'group','aria-label':'Globe controls'},
+      React.createElement('button',{type:'button',title:'Toggle timeline','aria-label':'Toggle timeline',onClick:()=>{const f=document.querySelector('.wip-footer');window.dispatchEvent(new Event(f && f.classList.contains('is-expanded')?'wip-footer-collapse':'wip-footer-expand'));}},
+        React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'}))),
+      React.createElement('button',{type:'button',title:'World view','aria-label':'Zoom out to world view',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({lat:p.lat,lng:p.lng,altitude:2.4},650);}},
+        React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':'true'},React.createElement('circle',{cx:12,cy:12,r:9}),React.createElement('ellipse',{cx:12,cy:12,rx:4,ry:9}),React.createElement('path',{d:'M3 12h18M5 7h14M5 17h14'}))),
+      React.createElement('button',{type:'button',title:'Latest story','aria-label':'Open latest story',onClick:()=>{window.dispatchEvent(new Event('wip-footer-expand'));if(onLatest)onLatest();}},
+        React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m21 3-7 18-3.5-7.5L3 10l18-7Z'})))
     ),
     React.createElement(
       'div',
