@@ -557,7 +557,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
 
     const handleTouchStart = (event) => {
-      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || event.target.closest('.wip-footer')) {
+      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-dock') || event.target.closest('.filter-topbar'))) {
         return;
       }
       const expandedFooter = document.querySelector('.wip-footer.is-expanded');
@@ -623,7 +623,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
 
     const handleTouchMove = (event) => {
-      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || event.target.closest('.wip-footer')) {
+      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-dock') || event.target.closest('.filter-topbar'))) {
         return;
       }
       if (document.documentElement.classList.contains('touch-ui') && touchStartX.current !== null && touchStartY.current !== null) {
@@ -698,7 +698,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dt < 300 && dist < 10) {
           const target = touch ? document.elementFromPoint(touch.clientX, touch.clientY) : null;
-          const isChrome = target && (target.closest('.hex-cluster-backdrop') || target.closest('.hex-cluster-sheet') || target.closest('.filter-drawer') || target.closest('.overlay') || target.closest('.popover'));
+          const isChrome = target && (target.closest('.hex-cluster-backdrop') || target.closest('.hex-cluster-sheet') || target.closest('.filter-drawer') || target.closest('.overlay') || target.closest('.popover') || target.closest('.atlas-dock') || target.closest('.filter-topbar'));
           if (!isChrome) {
             window.dispatchEvent(new Event('wip-footer-collapse'));
           }
@@ -1863,6 +1863,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       React.createElement(
         'div',
         { className: 'filter-topbar' },
+        React.createElement('div',{className:'atlas-brand'},
+          React.createElement('span',{className:'atlas-brand-mark','aria-hidden':'true'},React.createElement('svg',{width:21,height:21,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinecap:'round',strokeLinejoin:'round'},React.createElement('path',{d:'m20 4-6 16-3-7-7-3 16-6Z'}))),
+          React.createElement('div',{className:'atlas-brand-type'},React.createElement('h1',null,'Where is Paul?'),React.createElement('span',null,'Places · People · Stories · Eras'))),
         React.createElement(
           'div',
           { className: 'search-combo' + (searchOpen ? ' is-open' : '') },

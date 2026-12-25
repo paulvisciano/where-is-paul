@@ -106,7 +106,7 @@ window.collectMomentGallery = (moment) => {
   return items;
 };
 
-window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, selectedYear }) => {
+window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, selectedYear, onLatest }) => {
   const [isExpanded, setIsExpanded] = React.useState(
     () => document.documentElement.classList.contains('touch-ui')
   );
@@ -288,7 +288,23 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       }
       if (closest !== lastFocus0) {
         if (lastFocus0) lastFocus0.classList.remove('is-focus-0', 'is-focus-1', 'is-focus-2');
-        if (closest) closest.classList.add('is-focus-0');
+        if (closest) {
+          closest.classList.add('is-focus-0');
+          const sync = (selector, key, value, cls) => {
+            document.querySelectorAll(selector).forEach(el => {
+              const active = el.dataset[key] === value;
+              el.classList.toggle(cls, active);
+              if (active) el.setAttribute('aria-current', 'true');
+              else el.removeAttribute('aria-current');
+              if (active && isTouch) {
+                const row = el.parentElement, r = row.getBoundingClientRect(), b = el.getBoundingClientRect();
+                if (b.left < r.left || b.right > r.right) row.scrollTo({left: Math.max(0,row.scrollLeft + b.left - r.left - (r.width-b.width)/2),behavior:'auto'});
+              }
+            });
+          };
+          sync('.era-tick', 'year', closest.dataset.year, 'is-current');
+          sync('.era-seg', 'era', closest.dataset.era, 'active');
+        }
         lastFocus0 = closest;
       }
       if (playhead) {
@@ -413,7 +429,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
 
     const isTyping = (event) => {
       const tag = event.target && event.target.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (event.target && event.target.isContentEditable);
+      return /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(tag || '') || (event.target && (event.target.isContentEditable || event.target.closest('[role="button"]')));
     };
 
     const onKeyDown = (event) => {
@@ -471,7 +487,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     if (!footer) return;
 
     const isTouch = document.documentElement.classList.contains('touch-ui');
-    const PEEK = 280;
+    const peek = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--atlas-peek")) || 148;
 
     let bandPointerId = null;
     let bandStartX = 0;
@@ -526,7 +542,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     let lastT = 0;
     let velY = 0;
 
-    const collapsedOffset = () => Math.max(1, footer.offsetHeight - PEEK);
+    const collapsedOffset = () => Math.max(1, footer.offsetHeight - peek());
 
     const applySheetOffset = (y) => {
       const max = collapsedOffset();
@@ -748,8 +764,8 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   const jumpToYear = (year) => {
     const container = document.querySelector('.timeline-scroll');
     if (!container) return;
-    const target = document.querySelector(`.tl-year[data-year="${year}"]`) ||
-                   document.querySelector(`.tl-entry[data-year="${year}"]`);
+    const target = container.querySelector(`.tl-entry[data-year="${year}"]`) ||
+                   container.querySelector(`.tl-year[data-year="${year}"]`);
     if (target) {
       const targetRect = target.getBoundingClientRect();
       const containerRect = container.getBoundingClientRect();
@@ -759,10 +775,25 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   };
 
   // Jump to the first entry of an era (by its starting year)
-  const jumpToEra = (year) => jumpToYear(year);
+  const jumpToEra = (era) => {
+    const container = document.querySelector('.timeline-scroll');
+    if (!container) return;
+    const target = Array.from(container.querySelectorAll('.tl-entry')).find(el => el.dataset.era === era.key);
+    if (!target) return;
+    const rect = target.getBoundingClientRect(), viewport = container.getBoundingClientRect();
+    container.scrollTo({ left: container.scrollLeft + rect.left + rect.width / 2 - viewport.left - viewport.width / 2, behavior: 'smooth' });
+  };
 
   // Era definitions for the minimap
   const ERAS = ERA_DEFS;
+  const eraArt = Object.fromEntries(ERAS.map(era => {
+    const m = (window.momentsInTime || []).find(m => eraKeyForDate(m.date) === era.key && !m.isComic && m.image);
+    return [era.key, m ? resolveImg(m.image) : null];
+  }));
+  const dockIcon = kind => React.createElement('svg', {width:22,height:22,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true'},
+    kind === 'globe' ? [React.createElement('circle',{key:'c',cx:12,cy:12,r:9}),React.createElement('ellipse',{key:'e',cx:12,cy:12,rx:4,ry:9}),React.createElement('path',{key:'p',d:'M3 12h18'})] :
+    kind === 'timeline' ? [React.createElement('rect',{key:'r',x:3,y:5,width:18,height:14,rx:2}),React.createElement('path',{key:'p',d:'M8 5v14M16 5v14'})] :
+    React.createElement('path',{d:'m21 3-7 18-3.5-7.5L3 10l18-7Z'}));
 
   // Years that get a tick on the minimap (every year that has entries, deduped)
   const minimapYears = years.length > 0
@@ -782,9 +813,12 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   const playheadPercent = playheadMoment ? window.minimapDateToPercent(playheadMoment.date) : null;
   const playheadYear = playheadMoment ? new Date(playheadMoment.date).getUTCFullYear() : null;
 
-  return React.createElement(
+  return React.createElement(React.Fragment, null,
+    React.createElement(
     'footer',
     { className: 'wip-footer' + (isExpanded ? ' is-expanded' : '') },
+    React.createElement('button', {type:'button',className:'atlas-sheet-handle','aria-expanded':isExpanded,'aria-label':isExpanded?'Collapse timeline':'Expand timeline',onClick:()=>setIsExpanded(v=>!v)},
+      React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'}),React.createElement('span',null,'Life timeline')),
 
     React.createElement(
       'div',
@@ -831,7 +865,11 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                       className: `tl-entry ${isComic ? 'tl-entry--comic' : ''} ${selectedId === moment.id ? 'selected' : ''}`,
                       'data-id': moment.id,
                       'data-year': year,
+                      'data-era': eraKeyForDate(moment.date),
                       'data-date': new Date(moment.date).toISOString(),
+                      role:'button', tabIndex:0,
+                      'aria-label':[moment.timelineHighlight || moment.title,moment.location && moment.location.name,fullDateRange].filter(Boolean).join(', '),
+                      onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();handleTimelineClick(moment);}},
                       onClick: () => { handleTimelineClick(moment); },
                       style: { '--i': index + 1 + mIdx }
                     },
@@ -861,6 +899,9 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                             }
                           })
                         : React.createElement('div', { className: 'tl-entry__placeholder' }, '✦'),
+                      !isComic && moment.location && moment.location.name && React.createElement('span', {className:'atlas-location-chip',title:moment.location.name},
+                        React.createElement('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,'aria-hidden':'true'},React.createElement('path',{d:'M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z'}),React.createElement('circle',{cx:12,cy:10,r:2})),
+                        React.createElement('span',null,shortLocation(moment.location.name))),
                       React.createElement(
                         'div',
                         { className: 'tl-entry__card' },
@@ -872,9 +913,9 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                         React.createElement(
                           'div',
                           { className: 'tl-entry__meta' },
-                          React.createElement('span', { className: 'tl-entry__loc' }, shortLocation(moment.location && moment.location.name)),
-                          !isComic && React.createElement('span', { className: 'tl-entry__meta-sep' }),
-                          !isComic && React.createElement('span', null, formatShortDuration(moment.formattedDuration))
+                          React.createElement('span', { className: 'atlas-card-date' }, new Date(moment.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})),
+                          !isComic && moment.formattedDuration && React.createElement('span', { className: 'tl-entry__meta-sep' }),
+                          !isComic && moment.formattedDuration && React.createElement('span', null, formatShortDuration(moment.formattedDuration))
                         )
                       )
                     ),
@@ -901,12 +942,10 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
           {
             key: `tick-${y}`,
             type: 'button',
-            className: `era-tick ${selectedId && new Date((filteredMoments.find(m => m.id === selectedId) || {}).date || new Date()).getUTCFullYear() === y ? 'is-current' : ''}`,
+            className: `era-tick ${playheadYear === Number(y) ? 'is-current' : ''}`,
+            'data-year':y,
             style: { left: `${yearToPercent(y)}%` },
-            onClick: (event) => {
-              event.stopPropagation();
-              window.scrubTimelineToMinimapU(window.minimapLeftToU(yearToPercent(y)), true);
-            },
+            onClick: (event) => { event.stopPropagation(); jumpToYear(y); },
             'aria-label': `Jump to ${y}`
           },
           String(y)
@@ -931,13 +970,12 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
               key: era.key,
               type: 'button',
               className: `era-seg era-seg--${era.key} ${activeEraKey === era.key ? 'active' : ''}`,
-              onClick: (event) => {
-                event.stopPropagation();
-                const pct = window.minimapDateToPercent(era.start);
-                window.scrubTimelineToMinimapU(window.minimapLeftToU(pct), true);
-              },
+              'data-era':era.key,
+              disabled:!filteredMoments.some(m=>eraKeyForDate(m.date)===era.key),
+              onClick: (event) => { event.stopPropagation(); jumpToEra(era); },
               'aria-label': `Jump to ${era.label}`
             },
+            eraArt[era.key] && React.createElement('img',{className:'atlas-era-art',src:window.imageUrl(eraArt[era.key]),loading:'lazy',decoding:'async',alt:'',onError:e=>{e.currentTarget.style.display='none';}}),
             React.createElement('span', { className: 'era-seg__label' }, era.label),
             React.createElement('span', { className: 'era-seg__years' }, era.years)
           ))
@@ -953,6 +991,12 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
           playheadYear != null && React.createElement('span', { className: 'era-playhead__year' }, String(playheadYear))
         )
       )
+    )
+    ),
+    React.createElement('nav',{className:'atlas-dock','aria-label':'Explore the atlas'},
+      React.createElement('button',{type:'button','aria-pressed':!isExpanded,className:!isExpanded?'active':'',onClick:()=>setIsExpanded(false)},dockIcon('globe'),React.createElement('span',null,'Globe')),
+      React.createElement('button',{type:'button','aria-pressed':isExpanded,className:isExpanded?'active':'',onClick:()=>setIsExpanded(true)},dockIcon('timeline'),React.createElement('span',null,'Timeline')),
+      React.createElement('button',{type:'button',onClick:()=>{setIsExpanded(true);if(onLatest)onLatest();}},dockIcon('latest'),React.createElement('span',null,'Latest'))
     )
   );
 };

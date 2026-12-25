@@ -466,7 +466,8 @@ window.App = () => {
       selectedId,
       setSelectedId,
       selectedTag,
-      selectedYear
+      selectedYear,
+      onLatest: handleLocationButtonClick
     }),
     React.createElement(
       'button',
