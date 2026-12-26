@@ -60,76 +60,107 @@ async function optimizeImage({ key, file }) {
 }
 
 
+// Blue Marble Next Generation: native global 21600x10800 NASA Earth
+// Observatory composite, with topography and bathymetry. The overview and
+// the detail pyramid share the same color grade and Natural Earth boundaries.
+const atlasSourceUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x21600x10800.jpg';
+const atlasFallbackUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x5400x2700.jpg';
+const atlasDetailFolder = 'assets/atlas-detail-v1';
+const atlasDetailSize = 1024;
 async function buildAtlasTexture() {
   const root = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/';
-  const w = 4096, h = 2048;
-  const load = async url => {
-    const response = await fetch(url, {signal: AbortSignal.timeout(20_000)});
+  const load = async (url, timeout=20_000) => {
+    const response = await fetch(url, {signal: AbortSignal.timeout(timeout)});
     if (!response.ok) throw new Error('HTTP ' + response.status + ': ' + url);
     return Buffer.from(await response.arrayBuffer());
   };
-  const day = await load(root + 'earth-blue-marble.jpg');
-  let night = null;
-  try { night = await load(root + 'earth-night.jpg'); }
-  catch (e) { console.warn('Atlas night lights unavailable: ' + e.message); }
-  const raw = input => sharp(input).resize(w,h,{fit:'fill'}).removeAlpha().toColourspace('srgb').raw().toBuffer();
-  const dayPixels = await raw(day), nightPixels = night ? await raw(night) : null;
-  const rgb = Buffer.alloc(w*h*3);
-  for (let i=0; i<rgb.length; i+=3) {
-    const r=dayPixels[i],g=dayPixels[i+1],b=dayPixels[i+2];
-    const ocean=b>g*1.10 && b>r*1.13;
-    const lum=.2126*r+.7152*g+.0722*b;
-    // Balanced twilight: preserve enough midtone contrast to read coastlines,
-    // mountains and deserts against the black sky, without clipping snow.
-    let rr=ocean?12+r*.34:24+r*.57+lum*.035;
-    let gg=ocean?30+g*.53:29+g*.62+lum*.035;
-    let bb=ocean?55+b*.65:32+b*.56+lum*.025;
-    if(nightPixels){
-      const nr=nightPixels[i],ng=nightPixels[i+1],nb=nightPixels[i+2];
-      // Isolate actual neutral/warm lights; reject blue ocean and broad
-      // background illumination in the source composite.
-      const bright=Math.max(0,Math.min(1,(Math.min(nr,ng)-95)/160));
-      const neutral=Math.max(0,Math.min(1,(Math.min(nr,ng)-nb*.45)/80));
-      const light=Math.pow(bright,1.7)*neutral*.68;
-      rr+=(246-rr)*light;gg+=(214-gg)*light;bb+=(153-bb)*light;
-    }
-    rgb[i]=Math.min(228,Math.round(rr));rgb[i+1]=Math.min(220,Math.round(gg));rgb[i+2]=Math.min(220,Math.round(bb));
+  let day, dayUrl, meta;
+  for (const url of [atlasSourceUrl, atlasFallbackUrl, root+'earth-blue-marble.jpg']) {
+    try {
+      const candidate = await load(url, url===atlasSourceUrl?75_000:30_000);
+      const info = await sharp(candidate).metadata();
+      if (!info.width || !info.height || Math.abs(info.width/info.height-2)>.02) throw Error('Expected a 2:1 geographic raster');
+      day=candidate;dayUrl=url;meta=info;break;
+    } catch(e) { console.warn('Atlas imagery source unavailable: '+e.message); }
   }
-  let image = sharp(rgb,{raw:{width:w,height:h,channels:3}});
-  try {
-    // Natural Earth 1:50m Admin 0 country outlines match the atlas label dataset.
-    // Rasterized boundaries cannot cover or intercept the interactive photo pins.
-    const detailedUrl='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_countries.geojson';
-    const fallbackUrl='https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson';
-    let data;
-    try { data=JSON.parse((await load(detailedUrl)).toString('utf8')); }
-    catch(e) {
-      console.warn('Detailed borders unavailable; using 1:110m Natural Earth: '+e.message);
-      data=JSON.parse((await load(fallbackUrl)).toString('utf8'));
-    }
-    const parts=[];
-    for(const feature of data.features || []){
-      const geom=feature.geometry;
-      if(!geom)continue;
-      const polys=geom.type==='Polygon'?[geom.coordinates]:geom.type==='MultiPolygon'?geom.coordinates:[];
-      for(const poly of polys){
-        for(const ring of poly){
-          let d='',prev=null;
-          for(const coord of ring){
-            const lon=coord[0],lat=coord[1];
-            const x=((lon+180)/360*w).toFixed(1),y=((90-lat)/180*h).toFixed(1);
-            d+=(prev===null||Math.abs(lon-prev)>180?'M':'L')+x+' '+y+' ';
-            prev=lon;
-          }
-          if(d)parts.push('<path d="'+d+'"/>');
-        }
+  if(!day)throw Error('No usable Earth imagery');
+  console.log('Atlas native source: '+meta.width+'x'+meta.height+' '+dayUrl);
+  let night=null;
+  try{night=await load(root+'earth-night.jpg');}catch(e){console.warn('Atlas night lights unavailable: '+e.message);}
+  let borders=null;
+  for(const url of ['https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_countries.geojson','https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson']){
+    try{borders=JSON.parse((await load(url)).toString('utf8'));break;}catch(e){console.warn('Atlas boundary source unavailable: '+e.message);}
+  }
+  const paths=[];
+  for(const feature of borders?.features||[]){
+    const geom=feature.geometry;
+    const polys=geom?.type==='Polygon'?[geom.coordinates]:geom?.type==='MultiPolygon'?geom.coordinates:[];
+    for(const poly of polys)for(const ring of poly){
+      let d='',prev=null;
+      for(const [lon,lat] of ring){
+        // Geographic coordinates in an SVG viewBox independent of raster size.
+        const x=((lon+180)/360*4096).toFixed(3),y=((90-lat)/180*2048).toFixed(3);
+        d+=(prev===null||Math.abs(lon-prev)>180?'M':'L')+x+' '+y+' ';
+        prev=lon;
       }
+      if(d)paths.push('<path d="'+d+'"/>');
     }
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><g fill="none" stroke="#c4d9da" stroke-opacity=".34" stroke-width="1.15" stroke-linejoin="round">'+parts.join('')+'</g></svg>';
-    image=image.composite([{input:Buffer.from(svg)}]);
-  }catch(e){console.warn('Atlas boundary layer unavailable: '+e.message);}
-  await image.webp({quality:88,effort:4}).toFile(path.join(output,'assets','atlas-earth-v6.webp'));
-  console.log('Generated 4096×2048 balanced twilight geographic Atlas Earth texture.');
+  }
+  const lightTable=Float32Array.from({length:256},(_,n)=>Math.pow(Math.max(0,Math.min(1,(n-95)/160)),1.7)*.68);
+  const renderGrade=async(w)=>{
+    const h=w/2;
+    const raw=input=>sharp(input).resize(w,h,{fit:'fill'}).removeAlpha().toColourspace('srgb').raw().toBuffer();
+    const dayPixels=await raw(day),nightPixels=night?await raw(night):null;
+    const rgb=Buffer.allocUnsafe(w*h*3);
+    for(let i=0;i<rgb.length;i+=3){
+      const r=dayPixels[i],g=dayPixels[i+1],b=dayPixels[i+2],ocean=b>g*1.10&&b>r*1.13,lum=.2126*r+.7152*g+.0722*b;
+      let rr=ocean?12+r*.34:24+r*.57+lum*.035;
+      let gg=ocean?30+g*.53:29+g*.62+lum*.035;
+      let bb=ocean?55+b*.65:32+b*.56+lum*.025;
+      if(nightPixels){
+        const nr=nightPixels[i],ng=nightPixels[i+1],nb=nightPixels[i+2],mn=Math.min(nr,ng);
+        const light=lightTable[mn]*Math.max(0,Math.min(1,(mn-nb*.45)/80));
+        rr+=(246-rr)*light;gg+=(214-gg)*light;bb+=(153-bb)*light;
+      }
+      rgb[i]=Math.min(228,Math.round(rr));rgb[i+1]=Math.min(220,Math.round(gg));rgb[i+2]=Math.min(220,Math.round(bb));
+    }
+    let image=sharp(rgb,{raw:{width:w,height:h,channels:3}});
+    if(paths.length){
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 4096 2048"><g fill="none" stroke="#c4d9da" stroke-opacity=".34" stroke-width="1.15" stroke-linejoin="round">'+paths.join('')+'</g></svg>';
+      image=image.composite([{input:Buffer.from(svg)}]);
+    }
+    return image;
+  };
+  const folder=path.join(output,atlasDetailFolder);
+  await mkdir(folder,{recursive:true});
+  const manifest={available:false,source:dayUrl,sourceWidth:meta.width,sourceHeight:meta.height,tileSize:atlasDetailSize,cols:0,rows:0,credit:'NASA Earth Observatory, Blue Marble Next Generation; Natural Earth'};
+  await writeFile(path.join(folder,'manifest.json'),JSON.stringify(manifest));
+  await (await renderGrade(4096)).webp({quality:89,effort:4}).toFile(path.join(output,'assets','atlas-earth-v7.webp'));
+  console.log('Generated 4096x2048 atlas overview.');
+  // Never advertise interpolated pixels as native high-resolution detail.
+  const detailWidth=meta.width>=16384?16384:meta.width>=8192?8192:0;
+  if(!detailWidth){console.warn('Atlas detail unavailable: native imagery below 8192 pixels.');return;}
+  try{
+    const w=detailWidth,h=w/2,size=atlasDetailSize;
+    const raster=await (await renderGrade(w)).removeAlpha().raw().toBuffer();
+    const cols=w/size,rows=h/size;
+    const tasks=Array.from({length:cols*rows},(_,i)=>[i%cols,Math.floor(i/cols)]);
+    let next=0;
+    await Promise.all(Array.from({length:3},async()=>{
+      while(next<tasks.length){
+        const [col,row]=tasks[next++];
+        const tile=Buffer.allocUnsafe(size*size*3);
+        for(let y=0;y<size;y++){
+          const from=((row*size+y)*w+col*size)*3;
+          raster.copy(tile,y*size*3,from,from+size*3);
+        }
+        await sharp(tile,{raw:{width:size,height:size,channels:3}}).webp({quality:88,effort:3}).toFile(path.join(folder,'t-'+col+'-'+row+'.webp'));
+      }
+    }));
+    Object.assign(manifest,{available:true,cols,rows,width:w,height:h});
+    await writeFile(path.join(folder,'manifest.json'),JSON.stringify(manifest));
+    console.log('Generated '+tasks.length+' native-resolution atlas detail tiles from '+w+'x'+h+' raster.');
+  }catch(e){console.warn('Atlas detail build unavailable; overview preserved: '+e.message);}
 }
 
 await rm(output, { recursive: true, force: true });

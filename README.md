@@ -165,3 +165,8 @@ Rebrand `index.html` (title, meta, OG tags) and `manifest.json` (name). If you d
 
 **Built by** [Paul Visciano](https://paulvisciano.com/) · **Sci-Fi Labs**  
 **Live at** [paulvisciano.com/apps/where-is-paul](https://paulvisciano.com/apps/where-is-paul)
+
+
+### Atlas imagery
+
+Earth imagery: [NASA Earth Observatory, Blue Marble Next Generation (topography and bathymetry)](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/); country boundaries and label positions: [Natural Earth](https://www.naturalearthdata.com/). The build generates a 4096×2048 overview and, when the native-resolution source is available, an on-demand regional detail layer (up to 16384×8192). Detail tiles are loaded only near the current camera, with a bounded mobile GPU budget. This is a regional satellite atlas, not a street-level map.

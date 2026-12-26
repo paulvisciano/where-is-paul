@@ -178,15 +178,15 @@ window.atlasCountryLabelCandidates = (countries,tier) => {
 
 // Only show country labels facing the camera and within the usable globe
 // viewport. Reserve space for other labels; larger countries take priority.
-window.selectAtlasCountryLabels = (candidates,pov,project,width,height,tier) => {
+window.selectAtlasCountryLabels = (candidates,pov,project,width,height,tier,reserved=[]) => {
   if (!pov || !Number.isFinite(pov.altitude) || width<=0 || height<=0) return [];
   const radians=Math.PI/180;
   const cameraLat=pov.lat*radians;
   const horizon=1/(1+Math.max(0.01,pov.altitude));
-  const boxes=[];
+  const boxes=reserved.slice();
   const visible=[];
   const cap=[8,14,20,26,32][tier];
-  const fontPx=tier===0?13:11;
+  const fontPx=tier===0?13:12;
   const collides=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
   for(const label of candidates){
     const lat=label.lat*radians;
@@ -198,10 +198,10 @@ window.selectAtlasCountryLabels = (candidates,pov,project,width,height,tier) => 
     if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
     const half=Math.max(17,label.name.length*fontPx*0.31)+5;
     const box={left:p.x-half,right:p.x+half,top:p.y-10,bottom:p.y+10};
-    if(box.left<5||box.right>width-5||box.top<36||box.bottom>height-18)continue;
+    if(box.left<5||box.right>width-5||box.top<58||box.bottom>height-18)continue;
     if(boxes.some(other=>collides(box,other)))continue;
     boxes.push(box);
-    visible.push(label);
+    visible.push({...label,x:p.x,y:p.y});
     if(visible.length>=cap)break;
   }
   return visible;
@@ -375,7 +375,9 @@ window.applyGlobePixelRatio = (globe, el) => {
     renderer.setSize(w, h);
   }
   if (renderer && typeof renderer.setPixelRatio === 'function') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const mobile=document.documentElement.classList.contains('touch-ui');
+    const ratio=window.atlasRenderRatio?window.atlasRenderRatio(w,h,window.devicePixelRatio,mobile):Math.min(window.devicePixelRatio||1,2);
+    if(!renderer.getPixelRatio||Math.abs(renderer.getPixelRatio()-ratio)>.01)renderer.setPixelRatio(ratio);
   }
   const camera = typeof globe.camera === 'function' ? globe.camera() : globe.camera;
   if (camera && typeof camera.updateProjectionMatrix === 'function') {
@@ -537,8 +539,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   selectedIdRef.current = selectedId;
   const highlightedPointIdsRef = React.useRef(new Set());
   const hexLodRef = React.useRef({ resolution: null, altitude: null });
-  const pinLodRef = React.useRef({ radius: null, posts: [] });
-  const atlasLabelsRef = React.useRef({ ready:false, countries:[], tier:-1, candidates:[], signature:null, lastUpdate:0, timer:null });
+  const pinLodRef = React.useRef({ radius: null, posts: [], pins: [] });
+  const atlasDetailRef=React.useRef(null);
+  const atlasLabelsRef = React.useRef({ ready:false, countries:[], tier:-1, candidates:[], lastUpdate:0, timer:null, overlay:null, nodes:[] });
   const hexClusterRef = React.useRef(null);
   const hexClusterSheetRef = React.useRef(null);
   const [hexCluster, setHexCluster] = React.useState(null);
@@ -925,33 +928,40 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   };
 
   const refreshAtlasLabels = (force=false) => {
-    const g=globeInstance.current, state=atlasLabelsRef.current;
-    if(!g||!state.ready||typeof g.labelsData!=='function')return;
-    const viz=document.getElementById('globeViz');
+    const g=globeInstance.current,state=atlasLabelsRef.current;
+    if(!g||!state.ready||!state.overlay||typeof g.getScreenCoords!=='function')return;
+    const viz=state.overlay.parentElement;
     if(!viz||!viz.clientWidth||!viz.clientHeight)return;
     const pov=g.pointOfView();
     if(!pov||!Number.isFinite(pov.altitude))return;
-    const tier=window.atlasLabelTier(pov.altitude);
-    const now=performance.now();
-    if(!force&&tier===state.tier&&now-state.lastUpdate<140){
-      // A final trailing pass ensures the labels match the resting camera.
-      if(state.timer===null)state.timer=setTimeout(()=>{state.timer=null;refreshAtlasLabels(true);},150);
+    const tier=window.atlasLabelTier(pov.altitude),now=performance.now();
+    if(!force&&tier===state.tier&&now-state.lastUpdate<42){
+      if(state.timer===null)state.timer=setTimeout(()=>{state.timer=null;refreshAtlasLabels(true);},48);
       return;
     }
     if(state.timer!==null){clearTimeout(state.timer);state.timer=null;}
     state.lastUpdate=now;
-    if(tier!==state.tier){
-      state.tier=tier;
-      state.candidates=window.atlasCountryLabelCandidates(state.countries,tier);
-      state.signature=null;
+    if(tier!==state.tier){state.tier=tier;state.candidates=window.atlasCountryLabelCandidates(state.countries,tier);}
+    const project=(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt);
+    const mobile=document.documentElement.classList.contains('touch-ui');
+    const half=mobile?30:25,head=mobile?77:65;
+    const horizon=1/(1+Math.max(.01,pov.altitude));
+    const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:202}]:[];
+    // Exclude the actual projected footprint of every visible photo pin.
+    for(const pin of pinLodRef.current.pins){
+      if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015)continue;
+      const p=project(pin.lat,pin.lng,.004);
+      if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))reserved.push({left:p.x-half,right:p.x+half,top:p.y-head,bottom:p.y+8});
     }
-    const selected=typeof g.getScreenCoords==='function'
-      ? window.selectAtlasCountryLabels(state.candidates,pov,(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt),viz.clientWidth,viz.clientHeight,tier)
-      : state.candidates;
-    const signature=tier+':'+selected.map(c=>c.id).join(',');
-    if(signature===state.signature)return;
-    state.signature=signature;
-    g.labelsData(selected);
+    const selected=window.selectAtlasCountryLabels(state.candidates,pov,project,viz.clientWidth,viz.clientHeight,tier,reserved);
+    for(let i=0;i<state.nodes.length;i++){
+      const node=state.nodes[i],label=selected[i];
+      if(!label){if(!node.hidden)node.hidden=true;continue;}
+      if(node.textContent!==label.name)node.textContent=label.name;
+      if(node.dataset.kind!==label.kind)node.dataset.kind=label.kind;
+      node.style.transform='translate3d('+Math.round(label.x)+'px,'+Math.round(label.y)+'px,0) translate(-50%,-50%)';
+      if(node.hidden)node.hidden=false;
+    }
   };
 
   const onZoomHandler = () => {
@@ -989,15 +999,18 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       pinLodRef.current.radius = radius;
       const pins = window.buildGlobePhotoPins(pinLodRef.current.posts, radius);
       pins.forEach(pin => { pin.selected = !!selectedIdRef.current && pin.ids.includes(selectedIdRef.current); });
+      pinLodRef.current.pins=pins;
       globeInstance.current.htmlElementsData(pins);
     }
     const canRotate = altitude > 2.0 && !selectedIdRef.current && !hexClusterRef.current;
-    globeInstance.current.controls().autoRotate = canRotate;
+    const controls=globeInstance.current.controls();
+    if(controls.autoRotate!==canRotate)controls.autoRotate=canRotate;
 
     // CSS2D markers are already constant screen size. Use a CSS variable
     // for a modest overview reduction, inherited by newly-created pins.
     const viz = document.getElementById('globeViz');
-    if (viz) viz.style.setProperty('--atlas-pin-scale', altitude > 2 ? '0.9' : '1');
+    if(viz){const scale=altitude>2?'0.9':'1';if(viz.style.getPropertyValue('--atlas-pin-scale')!==scale)viz.style.setProperty('--atlas-pin-scale',scale);}
+    if(atlasDetailRef.current)atlasDetailRef.current.schedule(globeInstance.current.pointOfView());
     refreshAtlasLabels();
   };
 
@@ -1058,9 +1071,21 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // The authored texture already contains lighting. Use an unlit
       // material so the renderer cannot double-light it or clip highlights.
       // Keep the original night Earth visible if the local asset fails.
-      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v6.webp') : '/assets/atlas-earth-v6.webp';
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v7.webp') : '/assets/atlas-earth-v7.webp';
       let atlasSurface = null;
       let atlasDisposed = false;
+      let qualityTimer=null,qualityControls=null;
+      const viz=document.getElementById('globeViz');
+      const updateQuality=moving=>{
+        if(atlasDisposed||!viz||!window.atlasRenderRatio)return;
+        const renderer=atlasGlobe.renderer();
+        const mobile=document.documentElement.classList.contains('touch-ui');
+        if(!mobile||!renderer?.setPixelRatio)return;
+        const ratio=window.atlasRenderRatio(viz.clientWidth,viz.clientHeight,window.devicePixelRatio,mobile,moving);
+        if(!renderer.getPixelRatio||Math.abs(renderer.getPixelRatio()-ratio)>.04)renderer.setPixelRatio(ratio);
+      };
+      const qualityStart=()=>{if(qualityTimer!==null){clearTimeout(qualityTimer);qualityTimer=null;}updateQuality(true);};
+      const qualityEnd=()=>{if(qualityTimer!==null)clearTimeout(qualityTimer);qualityTimer=setTimeout(()=>{qualityTimer=null;updateQuality(false);},220);};
       const useAtlasTexture = (texture) => {
         if (atlasDisposed || globeInstance.current !== atlasGlobe) { texture.dispose(); return; }
         // globe.gl 2.29 bundles a modern renderer, but this project also
@@ -1086,12 +1111,15 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       new THREE.TextureLoader().load(atlasTextureUrl,useAtlasTexture,undefined,() => {});
       if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#459bd0');
       if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.075);
-      if (typeof atlasGlobe.labelsData === 'function') {
-        atlasGlobe.labelLat('lat').labelLng('lng').labelText('name')
-          .labelSize('size').labelIncludeDot(false).labelAltitude(0.005)
-          .labelColor(label=>label.kind==='continent'?'rgba(211,226,237,0.72)':'rgba(223,233,238,0.84)')
-          .labelsTransitionDuration(0);
-        atlasLabelsRef.current.ready=true;
+      if(viz&&typeof atlasGlobe.getScreenCoords==='function'){
+        // Reuse a fixed DOM pool, rather than generating new WebGL text
+        // geometry/materials whenever the camera crosses a country boundary.
+        if(typeof atlasGlobe.labelsData==='function')atlasGlobe.labelsData([]);
+        const state=atlasLabelsRef.current;
+        const overlay=document.createElement('div');overlay.className='atlas-label-overlay';overlay.setAttribute('aria-hidden','true');
+        const fragment=document.createDocumentFragment();
+        state.nodes=Array.from({length:32},()=>{const node=document.createElement('span');node.className='atlas-map-label';node.hidden=true;fragment.appendChild(node);return node;});
+        overlay.appendChild(fragment);viz.appendChild(overlay);state.overlay=overlay;state.ready=true;
         const labelUrl=window.withBase?window.withBase('/assets/atlas-countries-v1.json'):'/assets/atlas-countries-v1.json';
         fetch(labelUrl).then(response=>{
           if(!response.ok)throw new Error('HTTP '+response.status);
@@ -1103,7 +1131,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
           refreshAtlasLabels(true);
         }).catch(error=>{if(!atlasDisposed)console.warn('Atlas country labels unavailable:',error);});
       }
-      window.applyGlobePixelRatio(atlasGlobe, document.getElementById('globeViz'));
+      if(window.createAtlasDetailLayer)atlasDetailRef.current=window.createAtlasDetailLayer(atlasGlobe,viz);
+      window.applyGlobePixelRatio(atlasGlobe, viz);
       onZoomHandler();
 
       const signalGlobeReady = function() {
@@ -1147,6 +1176,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         globeInstance.current.controls().enableZoom = true;
         globeInstance.current.controls().minDistance = 145;
         globeInstance.current.controls().maxDistance = 700;
+        qualityControls=globeInstance.current.controls();
+        qualityControls.addEventListener('start',qualityStart);
+        qualityControls.addEventListener('end',qualityEnd);
         globeInstance.current.controls().addEventListener('start', function () {
           if (!document.documentElement.classList.contains('touch-ui')) return;
           window.dispatchEvent(new Event('wip-footer-collapse'));
@@ -1242,6 +1274,11 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         const labelState=atlasLabelsRef.current;
         labelState.ready=false;
         if(labelState.timer!==null){clearTimeout(labelState.timer);labelState.timer=null;}
+        if(labelState.overlay)labelState.overlay.remove();
+        labelState.overlay=null;labelState.nodes=[];
+        if(atlasDetailRef.current){atlasDetailRef.current.dispose();atlasDetailRef.current=null;}
+        if(qualityTimer!==null)clearTimeout(qualityTimer);
+        if(qualityControls){qualityControls.removeEventListener('start',qualityStart);qualityControls.removeEventListener('end',qualityEnd);}
         if (atlasSurface) { if (atlasSurface.map) atlasSurface.map.dispose(); atlasSurface.dispose(); }
         globeContainer.removeEventListener('wheel', preventScroll);
         // Temporarily disabled double-click
