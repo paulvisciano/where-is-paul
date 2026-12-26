@@ -964,19 +964,25 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // The authored texture already contains lighting. Use an unlit
       // material so the renderer cannot double-light it or clip highlights.
       // Keep the original night Earth visible if the local asset fails.
-      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v4.webp') : '/assets/atlas-earth-v4.webp';
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v5.webp') : '/assets/atlas-earth-v5.webp';
       let atlasSurface = null;
       let atlasDisposed = false;
       const useAtlasTexture = (texture) => {
         if (atlasDisposed || globeInstance.current !== atlasGlobe) { texture.dispose(); return; }
-        if (THREE.SRGBColorSpace !== undefined) texture.colorSpace = THREE.SRGBColorSpace;
-        else if (THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+        // globe.gl 2.29 bundles a modern renderer, but this project also
+        // loads Three r128. Its Texture lacks the newer colorSpace enum.
+        // Set the actual modern property explicitly, plus the old encoding
+        // when appropriate. Both paths must interpret the authored RGB as sRGB.
+        const renderer = atlasGlobe.renderer && atlasGlobe.renderer();
+        if (THREE.SRGBColorSpace === undefined && THREE.sRGBEncoding !== undefined) texture.encoding = THREE.sRGBEncoding;
+        texture.colorSpace = 'srgb';
+        if (renderer && 'outputColorSpace' in renderer) renderer.outputColorSpace = 'srgb';
+        else if (renderer && 'outputEncoding' in renderer && THREE.sRGBEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
         const image = texture.image;
         const pot = image && image.width > 0 && image.height > 0 && (image.width & (image.width-1)) === 0 && (image.height & (image.height-1)) === 0;
         texture.generateMipmaps = !!pot;
         texture.minFilter = pot ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
         texture.magFilter = THREE.LinearFilter;
-        const renderer = atlasGlobe.renderer && atlasGlobe.renderer();
         if (renderer && renderer.capabilities) texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         atlasSurface = new THREE.MeshBasicMaterial({map:texture,color:0xffffff,toneMapped:false});
         atlasGlobe.globeMaterial(atlasSurface);
@@ -984,8 +990,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         window.dispatchEvent(new Event('wip-globe-ready'));
       };
       new THREE.TextureLoader().load(atlasTextureUrl,useAtlasTexture,undefined,() => {});
-      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#287aa7');
-      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.065);
+      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#459bd0');
+      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.075);
       if (typeof atlasGlobe.labelsData === 'function') {
         const labels = [
           {lat:55,lng:-109,name:'NORTH AMERICA'}, {lat:-14,lng:-61,name:'SOUTH AMERICA'},

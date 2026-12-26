@@ -79,21 +79,21 @@ async function buildAtlasTexture() {
     const r=dayPixels[i],g=dayPixels[i+1],b=dayPixels[i+2];
     const ocean=b>g*1.10 && b>r*1.13;
     const lum=.2126*r+.7152*g+.0722*b;
-    // Preserve natural relief but use a deliberately dark, restrained
-    // twilight palette. White deserts and ice remain below peak city lights.
-    let rr=ocean?4+r*.19:9+r*.32+lum*.06;
-    let gg=ocean?12+g*.32:13+g*.39+lum*.06;
-    let bb=ocean?27+b*.42:18+b*.35+lum*.04;
+    // Balanced twilight: preserve enough midtone contrast to read coastlines,
+    // mountains and deserts against the black sky, without clipping snow.
+    let rr=ocean?12+r*.34:24+r*.57+lum*.035;
+    let gg=ocean?30+g*.53:29+g*.62+lum*.035;
+    let bb=ocean?55+b*.65:32+b*.56+lum*.025;
     if(nightPixels){
       const nr=nightPixels[i],ng=nightPixels[i+1],nb=nightPixels[i+2];
       // Isolate actual neutral/warm lights; reject blue ocean and broad
       // background illumination in the source composite.
       const bright=Math.max(0,Math.min(1,(Math.min(nr,ng)-95)/160));
       const neutral=Math.max(0,Math.min(1,(Math.min(nr,ng)-nb*.45)/80));
-      const light=Math.pow(bright,2.0)*neutral*.72;
-      rr+=(240-rr)*light;gg+=(198-gg)*light;bb+=(114-bb)*light;
+      const light=Math.pow(bright,1.7)*neutral*.68;
+      rr+=(246-rr)*light;gg+=(214-gg)*light;bb+=(153-bb)*light;
     }
-    rgb[i]=Math.min(225,Math.round(rr));rgb[i+1]=Math.min(195,Math.round(gg));rgb[i+2]=Math.min(155,Math.round(bb));
+    rgb[i]=Math.min(228,Math.round(rr));rgb[i+1]=Math.min(220,Math.round(gg));rgb[i+2]=Math.min(220,Math.round(bb));
   }
   let image = sharp(rgb,{raw:{width:w,height:h,channels:3}});
   try {
@@ -118,11 +118,11 @@ async function buildAtlasTexture() {
         }
       }
     }
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><g fill="none" stroke="#c4d9da" stroke-opacity=".20" stroke-width="0.95" stroke-linejoin="round">'+parts.join('')+'</g></svg>';
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><g fill="none" stroke="#c4d9da" stroke-opacity=".26" stroke-width="0.95" stroke-linejoin="round">'+parts.join('')+'</g></svg>';
     image=image.composite([{input:Buffer.from(svg)}]);
   }catch(e){console.warn('Atlas boundary layer unavailable: '+e.message);}
-  await image.webp({quality:88,effort:4}).toFile(path.join(output,'assets','atlas-earth-v4.webp'));
-  console.log('Generated 4096×2048 low-light geographic Atlas Earth texture.');
+  await image.webp({quality:88,effort:4}).toFile(path.join(output,'assets','atlas-earth-v5.webp'));
+  console.log('Generated 4096×2048 balanced twilight geographic Atlas Earth texture.');
 }
 
 await rm(output, { recursive: true, force: true });
