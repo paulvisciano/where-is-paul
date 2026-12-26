@@ -97,9 +97,16 @@ async function buildAtlasTexture() {
   }
   let image = sharp(rgb,{raw:{width:w,height:h,channels:3}});
   try {
-    // Natural Earth 1:110m outlines distributed with the Globe.GL examples.
-    // Rasterizing the boundaries avoids covering or intercepting photo pins.
-    const data=JSON.parse((await load('https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson')).toString('utf8'));
+    // Natural Earth 1:50m Admin 0 country outlines match the atlas label dataset.
+    // Rasterized boundaries cannot cover or intercept the interactive photo pins.
+    const detailedUrl='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_countries.geojson';
+    const fallbackUrl='https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson';
+    let data;
+    try { data=JSON.parse((await load(detailedUrl)).toString('utf8')); }
+    catch(e) {
+      console.warn('Detailed borders unavailable; using 1:110m Natural Earth: '+e.message);
+      data=JSON.parse((await load(fallbackUrl)).toString('utf8'));
+    }
     const parts=[];
     for(const feature of data.features || []){
       const geom=feature.geometry;
@@ -118,10 +125,10 @@ async function buildAtlasTexture() {
         }
       }
     }
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><g fill="none" stroke="#c4d9da" stroke-opacity=".26" stroke-width="0.95" stroke-linejoin="round">'+parts.join('')+'</g></svg>';
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><g fill="none" stroke="#c4d9da" stroke-opacity=".34" stroke-width="1.15" stroke-linejoin="round">'+parts.join('')+'</g></svg>';
     image=image.composite([{input:Buffer.from(svg)}]);
   }catch(e){console.warn('Atlas boundary layer unavailable: '+e.message);}
-  await image.webp({quality:88,effort:4}).toFile(path.join(output,'assets','atlas-earth-v5.webp'));
+  await image.webp({quality:88,effort:4}).toFile(path.join(output,'assets','atlas-earth-v6.webp'));
   console.log('Generated 4096×2048 balanced twilight geographic Atlas Earth texture.');
 }
 

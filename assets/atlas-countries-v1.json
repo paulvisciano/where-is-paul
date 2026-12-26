@@ -1,0 +1,2185 @@
+{
+  "source": "Natural Earth 1:50m Admin 0 Countries (public domain)",
+  "sourceUrl": "https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_countries.geojson",
+  "sourceBlob": "9d99f26dc470fcdbd08b062c813005acbdf73ccb",
+  "countries": [
+    {
+      "id": "AUS",
+      "name": "Australia",
+      "lat": -24.12952,
+      "lng": 134.04972,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "BRA",
+      "name": "Brazil",
+      "lat": -12.09869,
+      "lng": -49.55945,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "CAN",
+      "name": "Canada",
+      "lat": 60.32429,
+      "lng": -101.9107,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "CHL",
+      "name": "Chile",
+      "lat": -38.15177,
+      "lng": -72.31887,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "EGY",
+      "name": "Egypt",
+      "lat": 26.18617,
+      "lng": 29.44584,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "FRA",
+      "name": "France",
+      "lat": 46.69611,
+      "lng": 2.55227,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "DEU",
+      "name": "Germany",
+      "lat": 50.96173,
+      "lng": 9.67835,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "IND",
+      "name": "India",
+      "lat": 22.68685,
+      "lng": 79.3581,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "IDN",
+      "name": "Indonesia",
+      "lat": -0.9544,
+      "lng": 101.89295,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "JPN",
+      "name": "Japan",
+      "lat": 36.14254,
+      "lng": 138.44217,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "KEN",
+      "name": "Kenya",
+      "lat": 0.54904,
+      "lng": 37.90763,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "NGA",
+      "name": "Nigeria",
+      "lat": 9.4398,
+      "lng": 7.50322,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "CHN",
+      "name": "People's Republic of China",
+      "lat": 32.49818,
+      "lng": 106.33729,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "RUS",
+      "name": "Russia",
+      "lat": 58.24936,
+      "lng": 44.68647,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "SAU",
+      "name": "Saudi Arabia",
+      "lat": 23.80691,
+      "lng": 44.6996,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "ZAF",
+      "name": "South Africa",
+      "lat": -29.70878,
+      "lng": 23.66573,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "GBR",
+      "name": "United Kingdom",
+      "lat": 54.40274,
+      "lng": -2.11635,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "USA",
+      "name": "United States",
+      "lat": 39.53848,
+      "lng": -97.4826,
+      "minLabel": 1.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "GRL",
+      "name": "Greenland",
+      "lat": 74.31939,
+      "lng": -39.33525,
+      "minLabel": 1.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "ARG",
+      "name": "Argentina",
+      "lat": -33.50116,
+      "lng": -64.17333,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "COD",
+      "name": "DR Congo",
+      "lat": -1.85817,
+      "lng": 23.45883,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "ETH",
+      "name": "Ethiopia",
+      "lat": 8.0328,
+      "lng": 39.0886,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "ITA",
+      "name": "Italy",
+      "lat": 44.73248,
+      "lng": 11.07691,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "MEX",
+      "name": "Mexico",
+      "lat": 23.91999,
+      "lng": -102.28945,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "NZL",
+      "name": "New Zealand",
+      "lat": -39.759,
+      "lng": 172.787,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "PER",
+      "name": "Peru",
+      "lat": -12.97668,
+      "lng": -72.90016,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "ESP",
+      "name": "Spain",
+      "lat": 40.09095,
+      "lng": -3.46472,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "TUR",
+      "name": "Turkey",
+      "lat": 39.34539,
+      "lng": 34.50827,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "VNM",
+      "name": "Vietnam",
+      "lat": 21.71542,
+      "lng": 105.38729,
+      "minLabel": 2,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "ISL",
+      "name": "Iceland",
+      "lat": 64.77929,
+      "lng": -18.67371,
+      "minLabel": 2,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "SWE",
+      "name": "Sweden",
+      "lat": 65.85918,
+      "lng": 19.01705,
+      "minLabel": 2,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "IRN",
+      "name": "Iran",
+      "lat": 32.16622,
+      "lng": 54.9315,
+      "minLabel": 2.5,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "PNG",
+      "name": "Papua New Guinea",
+      "lat": -5.69528,
+      "lng": 143.91022,
+      "minLabel": 2.5,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "PHL",
+      "name": "Philippines",
+      "lat": 11.198,
+      "lng": 122.465,
+      "minLabel": 2.5,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "KOR",
+      "name": "South Korea",
+      "lat": 36.38492,
+      "lng": 128.1295,
+      "minLabel": 2.5,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "DZA",
+      "name": "Algeria",
+      "lat": 27.39741,
+      "lng": 2.80824,
+      "minLabel": 2.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "CIV",
+      "name": "Ivory Coast",
+      "lat": 7.49139,
+      "lng": -5.56862,
+      "minLabel": 2.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "POL",
+      "name": "Poland",
+      "lat": 51.99032,
+      "lng": 19.49047,
+      "minLabel": 2.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "SDN",
+      "name": "Sudan",
+      "lat": 16.33075,
+      "lng": 29.26066,
+      "minLabel": 2.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "VEN",
+      "name": "Venezuela",
+      "lat": 7.18248,
+      "lng": -64.59938,
+      "minLabel": 2.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "ZWE",
+      "name": "Zimbabwe",
+      "lat": -18.91164,
+      "lng": 29.92544,
+      "minLabel": 2.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "CRI",
+      "name": "Costa Rica",
+      "lat": 10.0651,
+      "lng": -84.07792,
+      "minLabel": 2.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "PAK",
+      "name": "Pakistan",
+      "lat": 29.32839,
+      "lng": 68.54563,
+      "minLabel": 2.7,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "CUB",
+      "name": "Cuba",
+      "lat": 21.33402,
+      "lng": -77.97585,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "GHA",
+      "name": "Ghana",
+      "lat": 7.71764,
+      "lng": -1.03694,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "GRC",
+      "name": "Greece",
+      "lat": 39.49276,
+      "lng": 21.72568,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "KAZ",
+      "name": "Kazakhstan",
+      "lat": 49.05415,
+      "lng": 68.68555,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MDG",
+      "name": "Madagascar",
+      "lat": -18.62829,
+      "lng": 46.70424,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MAR",
+      "name": "Morocco",
+      "lat": 31.65072,
+      "lng": -7.1873,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "SEN",
+      "name": "Senegal",
+      "lat": 15.13813,
+      "lng": -14.77859,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "THA",
+      "name": "Thailand",
+      "lat": 15.45974,
+      "lng": 101.0732,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "UKR",
+      "name": "Ukraine",
+      "lat": 49.72474,
+      "lng": 32.14087,
+      "minLabel": 2.7,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "COL",
+      "name": "Colombia",
+      "lat": 3.37311,
+      "lng": -73.17435,
+      "minLabel": 3,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "PRT",
+      "name": "Portugal",
+      "lat": 39.60668,
+      "lng": -8.27175,
+      "minLabel": 3,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "AFG",
+      "name": "Afghanistan",
+      "lat": 34.16426,
+      "lng": 66.49659,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "AGO",
+      "name": "Angola",
+      "lat": -12.18276,
+      "lng": 17.98425,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "BGD",
+      "name": "Bangladesh",
+      "lat": 24.21496,
+      "lng": 89.68496,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "BOL",
+      "name": "Bolivia",
+      "lat": -16.66602,
+      "lng": -64.59343,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "BFA",
+      "name": "Burkina Faso",
+      "lat": 12.67305,
+      "lng": -1.36388,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "KHM",
+      "name": "Cambodia",
+      "lat": 12.64758,
+      "lng": 104.50487,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "CMR",
+      "name": "Cameroon",
+      "lat": 4.58504,
+      "lng": 12.47349,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "TCD",
+      "name": "Chad",
+      "lat": 15.14296,
+      "lng": 18.64504,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "ECU",
+      "name": "Ecuador",
+      "lat": -1.25908,
+      "lng": -78.18837,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "FIN",
+      "name": "Finland",
+      "lat": 63.25236,
+      "lng": 27.27645,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "GTM",
+      "name": "Guatemala",
+      "lat": 14.98213,
+      "lng": -90.49713,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "GIN",
+      "name": "Guinea",
+      "lat": 10.61852,
+      "lng": -10.0164,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "IRQ",
+      "name": "Iraq",
+      "lat": 33.09403,
+      "lng": 43.26181,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "IRL",
+      "name": "Ireland",
+      "lat": 53.07873,
+      "lng": -7.79859,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "LBY",
+      "name": "Libya",
+      "lat": 26.63894,
+      "lng": 18.01102,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MYS",
+      "name": "Malaysia",
+      "lat": 2.52867,
+      "lng": 113.83708,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MLI",
+      "name": "Mali",
+      "lat": 18.69271,
+      "lng": -2.03845,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MRT",
+      "name": "Mauritania",
+      "lat": 19.58706,
+      "lng": -9.7403,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MNG",
+      "name": "Mongolia",
+      "lat": 45.99749,
+      "lng": 104.15041,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MOZ",
+      "name": "Mozambique",
+      "lat": -13.94323,
+      "lng": 37.83789,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "MMR",
+      "name": "Myanmar",
+      "lat": 21.57386,
+      "lng": 95.8045,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "NAM",
+      "name": "Namibia",
+      "lat": -20.5753,
+      "lng": 17.10817,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "NPL",
+      "name": "Nepal",
+      "lat": 28.29793,
+      "lng": 83.63991,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "NER",
+      "name": "Niger",
+      "lat": 17.4462,
+      "lng": 9.50436,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "PRK",
+      "name": "North Korea",
+      "lat": 39.88525,
+      "lng": 126.44452,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "NOR",
+      "name": "Norway",
+      "lat": 61.35709,
+      "lng": 9.67998,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "ROU",
+      "name": "Romania",
+      "lat": 45.73324,
+      "lng": 24.97262,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "RWA",
+      "name": "Rwanda",
+      "lat": -1.8972,
+      "lng": 30.10389,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "SLB",
+      "name": "Solomon Islands",
+      "lat": -8.02955,
+      "lng": 159.17047,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "SDS",
+      "name": "South Sudan",
+      "lat": 7.23048,
+      "lng": 30.39015,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "LKA",
+      "name": "Sri Lanka",
+      "lat": 7.5811,
+      "lng": 80.70482,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "SYR",
+      "name": "Syria",
+      "lat": 35.00664,
+      "lng": 38.27778,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "TZA",
+      "name": "Tanzania",
+      "lat": -6.05187,
+      "lng": 34.95918,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "TUN",
+      "name": "Tunisia",
+      "lat": 33.68726,
+      "lng": 9.00788,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "UGA",
+      "name": "Uganda",
+      "lat": 1.97259,
+      "lng": 32.94856,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "UZB",
+      "name": "Uzbekistan",
+      "lat": 41.6936,
+      "lng": 64.00543,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "YEM",
+      "name": "Yemen",
+      "lat": 15.32823,
+      "lng": 45.87438,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "ZMB",
+      "name": "Zambia",
+      "lat": -14.6608,
+      "lng": 26.3953,
+      "minLabel": 3,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "AUT",
+      "name": "Austria",
+      "lat": 47.51886,
+      "lng": 14.13052,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "BLR",
+      "name": "Belarus",
+      "lat": 53.82189,
+      "lng": 28.4177,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "DNK",
+      "name": "Denmark",
+      "lat": 55.96697,
+      "lng": 9.01816,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "GAB",
+      "name": "Gabon",
+      "lat": -0.43774,
+      "lng": 11.83594,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "ISR",
+      "name": "Israel",
+      "lat": 30.91115,
+      "lng": 34.84792,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "KGZ",
+      "name": "Kyrgyzstan",
+      "lat": 41.66854,
+      "lng": 74.53264,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "PRY",
+      "name": "Paraguay",
+      "lat": -21.67451,
+      "lng": -60.14639,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "WSM",
+      "name": "Samoa",
+      "lat": -13.63914,
+      "lng": -172.43824,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "TKM",
+      "name": "Turkmenistan",
+      "lat": 39.85525,
+      "lng": 58.67665,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "URY",
+      "name": "Uruguay",
+      "lat": -32.96113,
+      "lng": -55.96694,
+      "minLabel": 3,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "PRI",
+      "name": "Puerto Rico",
+      "lat": 18.23467,
+      "lng": -66.48106,
+      "minLabel": 3,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "EST",
+      "name": "Estonia",
+      "lat": 58.72487,
+      "lng": 25.86713,
+      "minLabel": 3,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "FJI",
+      "name": "Fiji",
+      "lat": -17.8261,
+      "lng": 177.97543,
+      "minLabel": 3,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "GUM",
+      "name": "Guam",
+      "lat": 13.35417,
+      "lng": 144.70361,
+      "minLabel": 3,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "PYF",
+      "name": "French Polynesia",
+      "lat": -17.62808,
+      "lng": -149.46157,
+      "minLabel": 3.5,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "BEL",
+      "name": "Belgium",
+      "lat": 50.78539,
+      "lng": 4.80045,
+      "minLabel": 4,
+      "rank": 2,
+      "kind": "country"
+    },
+    {
+      "id": "ASM",
+      "name": "American Samoa",
+      "lat": -14.32671,
+      "lng": -170.74715,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "ATA",
+      "name": "Antarctica",
+      "lat": -79.84322,
+      "lng": 35.88546,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "BHR",
+      "name": "Bahrain",
+      "lat": 26.05597,
+      "lng": 50.55482,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "BWA",
+      "name": "Botswana",
+      "lat": -22.10263,
+      "lng": 24.17922,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "BGR",
+      "name": "Bulgaria",
+      "lat": 42.50879,
+      "lng": 25.15709,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "CPV",
+      "name": "Cape Verde",
+      "lat": 15.07476,
+      "lng": -23.63943,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "CAF",
+      "name": "Central African Rep.",
+      "lat": 6.98968,
+      "lng": 20.9069,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "COG",
+      "name": "Congo",
+      "lat": 0.14233,
+      "lng": 15.9005,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "COK",
+      "name": "Cook Islands",
+      "lat": -21.21599,
+      "lng": -159.78567,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "GNQ",
+      "name": "Equatorial Guinea",
+      "lat": 2.333,
+      "lng": 8.9902,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "ERI",
+      "name": "Eritrea",
+      "lat": 15.7874,
+      "lng": 38.28557,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "SWZ",
+      "name": "Eswatini",
+      "lat": -26.53368,
+      "lng": 31.46726,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "GUY",
+      "name": "Guyana",
+      "lat": 5.12432,
+      "lng": -58.94264,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "HKG",
+      "name": "Hong Kong",
+      "lat": 22.44883,
+      "lng": 114.09777,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "JAM",
+      "name": "Jamaica",
+      "lat": 18.13712,
+      "lng": -77.31877,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "JOR",
+      "name": "Jordan",
+      "lat": 30.80503,
+      "lng": 36.37599,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "LAO",
+      "name": "Laos",
+      "lat": 19.43182,
+      "lng": 102.53391,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "LBR",
+      "name": "Liberia",
+      "lat": 6.44718,
+      "lng": -9.46038,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "MAC",
+      "name": "Macau",
+      "lat": 22.12974,
+      "lng": 113.55604,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "NIU",
+      "name": "Niue",
+      "lat": -19.04596,
+      "lng": -169.86256,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "OMN",
+      "name": "Oman",
+      "lat": 22.12043,
+      "lng": 57.33655,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "PAN",
+      "name": "Panama",
+      "lat": 8.72198,
+      "lng": -80.35211,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "SLE",
+      "name": "Sierra Leone",
+      "lat": 8.61745,
+      "lng": -11.76368,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "SUR",
+      "name": "Suriname",
+      "lat": 4.14399,
+      "lng": -55.91094,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "CHE",
+      "name": "Switzerland",
+      "lat": 46.71911,
+      "lng": 7.46397,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "TJK",
+      "name": "Tajikistan",
+      "lat": 38.19984,
+      "lng": 72.58728,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "BHS",
+      "name": "The Bahamas",
+      "lat": 26.40179,
+      "lng": -77.14669,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "TON",
+      "name": "Tonga",
+      "lat": -21.21003,
+      "lng": -175.16301,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "ARE",
+      "name": "United Arab Emirates",
+      "lat": 23.46629,
+      "lng": 54.54726,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "VUT",
+      "name": "Vanuatu",
+      "lat": -15.37153,
+      "lng": 166.90876,
+      "minLabel": 4,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "AZE",
+      "name": "Azerbaijan",
+      "lat": 40.40239,
+      "lng": 47.21099,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "BEN",
+      "name": "Benin",
+      "lat": 10.32478,
+      "lng": 2.35202,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "BTN",
+      "name": "Bhutan",
+      "lat": 27.53669,
+      "lng": 90.04029,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "CZE",
+      "name": "Czech Republic",
+      "lat": 49.88236,
+      "lng": 15.37756,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "DJI",
+      "name": "Djibouti",
+      "lat": 11.97634,
+      "lng": 42.49883,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "TLS",
+      "name": "East Timor",
+      "lat": -8.80371,
+      "lng": 125.85468,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "GEO",
+      "name": "Georgia",
+      "lat": 41.87009,
+      "lng": 43.73572,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "HTI",
+      "name": "Haiti",
+      "lat": 19.26378,
+      "lng": -72.22405,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "HUN",
+      "name": "Hungary",
+      "lat": 47.08684,
+      "lng": 19.44787,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "LVA",
+      "name": "Latvia",
+      "lat": 57.06687,
+      "lng": 25.45872,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "LBN",
+      "name": "Lebanon",
+      "lat": 34.13337,
+      "lng": 35.99289,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "LTU",
+      "name": "Lithuania",
+      "lat": 55.1037,
+      "lng": 24.08993,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "MDV",
+      "name": "Maldives",
+      "lat": 4.17444,
+      "lng": 73.50755,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "MLT",
+      "name": "Malta",
+      "lat": 35.89289,
+      "lng": 14.43301,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "MUS",
+      "name": "Mauritius",
+      "lat": -20.29951,
+      "lng": 57.56585,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "NLD",
+      "name": "Netherlands",
+      "lat": 52.42221,
+      "lng": 5.61144,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "NIC",
+      "name": "Nicaragua",
+      "lat": 12.6707,
+      "lng": -85.06935,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "QAT",
+      "name": "Qatar",
+      "lat": 25.23738,
+      "lng": 51.14351,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "SRB",
+      "name": "Serbia",
+      "lat": 44.18992,
+      "lng": 20.78799,
+      "minLabel": 4,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "BMU",
+      "name": "Bermuda",
+      "lat": 32.29659,
+      "lng": -64.76357,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "BRN",
+      "name": "Brunei",
+      "lat": 4.4483,
+      "lng": 114.55194,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "BDI",
+      "name": "Burundi",
+      "lat": -3.33284,
+      "lng": 29.91709,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "COM",
+      "name": "Comoros",
+      "lat": -11.72768,
+      "lng": 43.31809,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "HRV",
+      "name": "Croatia",
+      "lat": 45.8058,
+      "lng": 16.37241,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "DMA",
+      "name": "Dominica",
+      "lat": 15.45883,
+      "lng": -61.34496,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "FRO",
+      "name": "Faroe Islands",
+      "lat": 62.1856,
+      "lng": -7.05843,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "ATF",
+      "name": "French Southern and Antarctic Lands",
+      "lat": -49.30372,
+      "lng": 69.12214,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "GRD",
+      "name": "Grenada",
+      "lat": 12.11316,
+      "lng": -61.68046,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "LSO",
+      "name": "Lesotho",
+      "lat": -29.48016,
+      "lng": 28.24664,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MWI",
+      "name": "Malawi",
+      "lat": -13.38674,
+      "lng": 33.60808,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SGP",
+      "name": "Singapore",
+      "lat": 1.36659,
+      "lng": 103.81693,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SVK",
+      "name": "Slovakia",
+      "lat": 48.73404,
+      "lng": 19.04987,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SOM",
+      "name": "Somalia",
+      "lat": 3.56893,
+      "lng": 45.19238,
+      "minLabel": 4,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "TWN",
+      "name": "Taiwan",
+      "lat": 23.65241,
+      "lng": 120.8682,
+      "minLabel": 4.5,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "ATC",
+      "name": "Ashmore and Cartier Islands",
+      "lat": -12.43257,
+      "lng": 123.58637,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "BRB",
+      "name": "Barbados",
+      "lat": 13.16371,
+      "lng": -59.56897,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "BIH",
+      "name": "Bosnia & Herzegovina",
+      "lat": 44.09105,
+      "lng": 18.06841,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "CYP",
+      "name": "Cyprus",
+      "lat": 34.91333,
+      "lng": 33.08418,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "DOM",
+      "name": "Dominican Rep.",
+      "lat": 19.10414,
+      "lng": -70.654,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "FLK",
+      "name": "Falkland Islands",
+      "lat": -51.60891,
+      "lng": -58.7386,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "HMD",
+      "name": "Heard Island and McDonald Islands",
+      "lat": -53.10346,
+      "lng": 73.50521,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "HND",
+      "name": "Honduras",
+      "lat": 14.7948,
+      "lng": -86.8876,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "NFK",
+      "name": "Norfolk Island",
+      "lat": -29.03304,
+      "lng": 167.95453,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "PSX",
+      "name": "Palestine",
+      "lat": 32.04743,
+      "lng": 35.29134,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "SOL",
+      "name": "Somaliland",
+      "lat": 9.44389,
+      "lng": 46.7316,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "TTO",
+      "name": "Trinidad and Tobago",
+      "lat": 10.9989,
+      "lng": -60.9184,
+      "minLabel": 4.5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "NCL",
+      "name": "New Caledonia",
+      "lat": -21.0647,
+      "lng": 165.084,
+      "minLabel": 4.6,
+      "rank": 3,
+      "kind": "country"
+    },
+    {
+      "id": "WLF",
+      "name": "Wallis and Futuna",
+      "lat": -14.28641,
+      "lng": -178.13744,
+      "minLabel": 4.7,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "PCN",
+      "name": "Pitcairn Islands",
+      "lat": -24.36458,
+      "lng": -128.31754,
+      "minLabel": 5,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "SPM",
+      "name": "Saint Pierre and Miquelon",
+      "lat": 47.04034,
+      "lng": -56.33235,
+      "minLabel": 5,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "SGS",
+      "name": "South Georgia and the South Sandwich Islands",
+      "lat": -55.6834,
+      "lng": -31.06318,
+      "minLabel": 5,
+      "rank": 4,
+      "kind": "country"
+    },
+    {
+      "id": "ABW",
+      "name": "Aruba",
+      "lat": 12.5174,
+      "lng": -69.9728,
+      "minLabel": 5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "IOA",
+      "name": "Australian Indian Ocean Territories",
+      "lat": -10.49079,
+      "lng": 105.67259,
+      "minLabel": 5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "IOT",
+      "name": "British Indian Ocean Territory",
+      "lat": -6.19083,
+      "lng": 71.34835,
+      "minLabel": 5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "CYM",
+      "name": "Cayman Islands",
+      "lat": 19.31986,
+      "lng": -81.24055,
+      "minLabel": 5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "CUW",
+      "name": "Curaçao",
+      "lat": 12.14504,
+      "lng": -68.92058,
+      "minLabel": 5,
+      "rank": 5,
+      "kind": "country"
+    },
+    {
+      "id": "ALD",
+      "name": "Åland",
+      "lat": 60.15647,
+      "lng": 19.86967,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "ALB",
+      "name": "Albania",
+      "lat": 40.65486,
+      "lng": 20.11384,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "AND",
+      "name": "Andorra",
+      "lat": 42.54764,
+      "lng": 1.53941,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "AIA",
+      "name": "Anguilla",
+      "lat": 18.24298,
+      "lng": -63.02636,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "ATG",
+      "name": "Antigua and Barbuda",
+      "lat": 17.35225,
+      "lng": -61.79061,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "ARM",
+      "name": "Armenia",
+      "lat": 40.45908,
+      "lng": 44.80056,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "BLZ",
+      "name": "Belize",
+      "lat": 17.20207,
+      "lng": -88.71296,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "VGB",
+      "name": "British Virgin Islands",
+      "lat": 18.42661,
+      "lng": -64.63661,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SLV",
+      "name": "El Salvador",
+      "lat": 13.68537,
+      "lng": -88.89012,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "FSM",
+      "name": "Federated States of Micronesia",
+      "lat": 6.88755,
+      "lng": 158.23402,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "GGY",
+      "name": "Guernsey",
+      "lat": 49.46353,
+      "lng": -2.56174,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "GNB",
+      "name": "Guinea-Bissau",
+      "lat": 12.16371,
+      "lng": -14.52413,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "IMN",
+      "name": "Isle of Man",
+      "lat": 54.22083,
+      "lng": -4.53007,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "JEY",
+      "name": "Jersey",
+      "lat": 49.22081,
+      "lng": -2.09015,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "KIR",
+      "name": "Kiribati",
+      "lat": 1.82044,
+      "lng": -157.38458,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "KOS",
+      "name": "Kosovo",
+      "lat": 42.59359,
+      "lng": 20.86072,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "KWT",
+      "name": "Kuwait",
+      "lat": 29.41363,
+      "lng": 47.314,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "LIE",
+      "name": "Liechtenstein",
+      "lat": 47.11141,
+      "lng": 9.55944,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MHL",
+      "name": "Marshall Islands",
+      "lat": 7.08257,
+      "lng": 171.19361,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MDA",
+      "name": "Moldova",
+      "lat": 47.435,
+      "lng": 28.4879,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MCO",
+      "name": "Monaco",
+      "lat": 43.73965,
+      "lng": 7.39829,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MNE",
+      "name": "Montenegro",
+      "lat": 42.8031,
+      "lng": 19.14373,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MSR",
+      "name": "Montserrat",
+      "lat": 16.73717,
+      "lng": -62.18825,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "NRU",
+      "name": "Nauru",
+      "lat": -0.52026,
+      "lng": 166.93264,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MKD",
+      "name": "North Macedonia",
+      "lat": 41.55822,
+      "lng": 21.55584,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MNP",
+      "name": "Northern Mariana Islands",
+      "lat": 15.18819,
+      "lng": 145.7344,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "PLW",
+      "name": "Palau",
+      "lat": 7.51825,
+      "lng": 134.58016,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SHN",
+      "name": "Saint Helena",
+      "lat": -15.95049,
+      "lng": -5.71262,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "KNA",
+      "name": "Saint Kitts and Nevis",
+      "lat": 17.33656,
+      "lng": -62.75797,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "LCA",
+      "name": "Saint Lucia",
+      "lat": 13.89237,
+      "lng": -60.98009,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "MAF",
+      "name": "Saint Martin",
+      "lat": 18.0813,
+      "lng": -63.0494,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "VCT",
+      "name": "Saint Vincent and the Grenadines",
+      "lat": 13.0879,
+      "lng": -61.3359,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SMR",
+      "name": "San Marino",
+      "lat": 43.93392,
+      "lng": 12.44121,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "STP",
+      "name": "São Tomé and Príncipe",
+      "lat": 0.9709,
+      "lng": 7.021,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SYC",
+      "name": "Seychelles",
+      "lat": -4.67666,
+      "lng": 55.48018,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SXM",
+      "name": "Sint Maarten",
+      "lat": 18.04088,
+      "lng": -63.07013,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SVN",
+      "name": "Slovenia",
+      "lat": 46.06076,
+      "lng": 14.91531,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "GMB",
+      "name": "The Gambia",
+      "lat": 13.64172,
+      "lng": -14.99832,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "TGO",
+      "name": "Togo",
+      "lat": 8.80722,
+      "lng": 1.05811,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "TCA",
+      "name": "Turks and Caicos Islands",
+      "lat": 21.81663,
+      "lng": -71.7527,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "TUV",
+      "name": "Tuvalu",
+      "lat": -8.51372,
+      "lng": 179.20959,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "VIR",
+      "name": "United States Virgin Islands",
+      "lat": 17.74671,
+      "lng": -64.77917,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "VAT",
+      "name": "Vatican City",
+      "lat": 41.90332,
+      "lng": 12.45342,
+      "minLabel": 5,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "LUX",
+      "name": "Luxembourg",
+      "lat": 49.73373,
+      "lng": 6.07762,
+      "minLabel": 5.7,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "BLM",
+      "name": "Saint Barthélemy",
+      "lat": 17.90199,
+      "lng": -62.83319,
+      "minLabel": 5.7,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "CYN",
+      "name": "Turkish Republic of Northern Cyprus",
+      "lat": 35.21607,
+      "lng": 33.69243,
+      "minLabel": 6,
+      "rank": 6,
+      "kind": "country"
+    },
+    {
+      "id": "SAH",
+      "name": "Western Sahara",
+      "lat": 23.96759,
+      "lng": -12.6303,
+      "minLabel": 6,
+      "rank": 7,
+      "kind": "country"
+    },
+    {
+      "id": "KAS",
+      "name": "Siachen Glacier",
+      "lat": 35.34061,
+      "lng": 77.12955,
+      "minLabel": 6.5,
+      "rank": 5,
+      "kind": "country"
+    }
+  ]
+}

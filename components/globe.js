@@ -145,6 +145,68 @@ window.resolveGlobeImage = (m) => {
   return window.withBase ? window.withBase(src) : src;
 };
 
+// Natural Earth supplies cartographic label points, so island groups and
+// countries with disconnected territory do not need approximate centroids.
+window.ATLAS_CONTINENT_LABELS = [
+  {id:'na',lat:55,lng:-109,name:'NORTH AMERICA'},
+  {id:'sa',lat:-14,lng:-61,name:'SOUTH AMERICA'},
+  {id:'eu',lat:54,lng:26,name:'EUROPE'},
+  {id:'af',lat:6,lng:22,name:'AFRICA'},
+  {id:'as',lat:53,lng:97,name:'ASIA'},
+  {id:'au',lat:-25,lng:134,name:'AUSTRALIA'},
+  {id:'an',lat:-78,lng:20,name:'ANTARCTICA'},
+  {id:'atl',lat:27,lng:-40,name:'ATLANTIC'},
+  {id:'pac',lat:10,lng:-151,name:'PACIFIC'},
+  {id:'ind',lat:-23,lng:80,name:'INDIAN OCEAN'}
+].map(label=>({...label,kind:'continent',size:1.55}));
+
+window.atlasLabelTier = altitude => {
+  if (altitude > 1.95) return 0;
+  if (altitude > 1.25) return 1;
+  if (altitude > 0.8) return 2;
+  if (altitude > 0.52) return 3;
+  return 4;
+};
+
+window.atlasCountryLabelCandidates = (countries,tier) => {
+  if (tier===0 || !countries.length) return window.ATLAS_CONTINENT_LABELS;
+  const maxLabel=[0,2.7,3.5,4.7,7][tier];
+  const size=[1.55,1.35,1.0,0.75,0.54][tier];
+  return countries.filter(c=>c.minLabel<=maxLabel)
+    .map(c=>({...c,size}));
+};
+
+// Only show country labels facing the camera and within the usable globe
+// viewport. Reserve space for other labels; larger countries take priority.
+window.selectAtlasCountryLabels = (candidates,pov,project,width,height,tier) => {
+  if (!pov || !Number.isFinite(pov.altitude) || width<=0 || height<=0) return [];
+  const radians=Math.PI/180;
+  const cameraLat=pov.lat*radians;
+  const horizon=1/(1+Math.max(0.01,pov.altitude));
+  const boxes=[];
+  const visible=[];
+  const cap=[8,14,20,26,32][tier];
+  const fontPx=tier===0?13:11;
+  const collides=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+  for(const label of candidates){
+    const lat=label.lat*radians;
+    const dot=Math.sin(cameraLat)*Math.sin(lat)+Math.cos(cameraLat)*Math.cos(lat)*Math.cos((label.lng-pov.lng)*radians);
+    // Stay slightly inside the horizon; text on the extreme limb is illegible.
+    if(dot<horizon+0.025)continue;
+    let p;
+    try{p=project(label.lat,label.lng,0.005);}catch(e){continue;}
+    if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
+    const half=Math.max(17,label.name.length*fontPx*0.31)+5;
+    const box={left:p.x-half,right:p.x+half,top:p.y-10,bottom:p.y+10};
+    if(box.left<5||box.right>width-5||box.top<36||box.bottom>height-18)continue;
+    if(boxes.some(other=>collides(box,other)))continue;
+    boxes.push(box);
+    visible.push(label);
+    if(visible.length>=cap)break;
+  }
+  return visible;
+};
+
 window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
   const groups = new Map();
   (posts || []).forEach(function(post) {
@@ -476,6 +538,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const highlightedPointIdsRef = React.useRef(new Set());
   const hexLodRef = React.useRef({ resolution: null, altitude: null });
   const pinLodRef = React.useRef({ radius: null, posts: [] });
+  const atlasLabelsRef = React.useRef({ ready:false, countries:[], tier:-1, candidates:[], signature:null, lastUpdate:0, timer:null });
   const hexClusterRef = React.useRef(null);
   const hexClusterSheetRef = React.useRef(null);
   const [hexCluster, setHexCluster] = React.useState(null);
@@ -861,6 +924,36 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     return weightColor(d.sumWeight);
   };
 
+  const refreshAtlasLabels = (force=false) => {
+    const g=globeInstance.current, state=atlasLabelsRef.current;
+    if(!g||!state.ready||typeof g.labelsData!=='function')return;
+    const viz=document.getElementById('globeViz');
+    if(!viz||!viz.clientWidth||!viz.clientHeight)return;
+    const pov=g.pointOfView();
+    if(!pov||!Number.isFinite(pov.altitude))return;
+    const tier=window.atlasLabelTier(pov.altitude);
+    const now=performance.now();
+    if(!force&&tier===state.tier&&now-state.lastUpdate<140){
+      // A final trailing pass ensures the labels match the resting camera.
+      if(state.timer===null)state.timer=setTimeout(()=>{state.timer=null;refreshAtlasLabels(true);},150);
+      return;
+    }
+    if(state.timer!==null){clearTimeout(state.timer);state.timer=null;}
+    state.lastUpdate=now;
+    if(tier!==state.tier){
+      state.tier=tier;
+      state.candidates=window.atlasCountryLabelCandidates(state.countries,tier);
+      state.signature=null;
+    }
+    const selected=typeof g.getScreenCoords==='function'
+      ? window.selectAtlasCountryLabels(state.candidates,pov,(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt),viz.clientWidth,viz.clientHeight,tier)
+      : state.candidates;
+    const signature=tier+':'+selected.map(c=>c.id).join(',');
+    if(signature===state.signature)return;
+    state.signature=signature;
+    g.labelsData(selected);
+  };
+
   const onZoomHandler = () => {
     if (!globeInstance.current) return;
 
@@ -905,6 +998,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     // for a modest overview reduction, inherited by newly-created pins.
     const viz = document.getElementById('globeViz');
     if (viz) viz.style.setProperty('--atlas-pin-scale', altitude > 2 ? '0.9' : '1');
+    refreshAtlasLabels();
   };
 
   React.useEffect(() => {
@@ -964,7 +1058,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // The authored texture already contains lighting. Use an unlit
       // material so the renderer cannot double-light it or clip highlights.
       // Keep the original night Earth visible if the local asset fails.
-      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v5.webp') : '/assets/atlas-earth-v5.webp';
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v6.webp') : '/assets/atlas-earth-v6.webp';
       let atlasSurface = null;
       let atlasDisposed = false;
       const useAtlasTexture = (texture) => {
@@ -993,16 +1087,21 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#459bd0');
       if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.075);
       if (typeof atlasGlobe.labelsData === 'function') {
-        const labels = [
-          {lat:55,lng:-109,name:'NORTH AMERICA'}, {lat:-14,lng:-61,name:'SOUTH AMERICA'},
-          {lat:54,lng:26,name:'EUROPE'}, {lat:6,lng:22,name:'AFRICA'},
-          {lat:53,lng:97,name:'ASIA'}, {lat:-25,lng:134,name:'AUSTRALIA'},
-          {lat:27,lng:-40,name:'ATLANTIC'}, {lat:10,lng:-151,name:'PACIFIC'},
-          {lat:-23,lng:80,name:'INDIAN OCEAN'}
-        ];
         atlasGlobe.labelLat('lat').labelLng('lng').labelText('name')
-          .labelSize(0.9).labelDotRadius(0).labelAltitude(0.005)
-          .labelColor(() => 'rgba(208,226,238,0.48)').labelsData(labels);
+          .labelSize('size').labelIncludeDot(false).labelAltitude(0.005)
+          .labelColor(label=>label.kind==='continent'?'rgba(211,226,237,0.72)':'rgba(223,233,238,0.84)')
+          .labelsTransitionDuration(0);
+        atlasLabelsRef.current.ready=true;
+        const labelUrl=window.withBase?window.withBase('/assets/atlas-countries-v1.json'):'/assets/atlas-countries-v1.json';
+        fetch(labelUrl).then(response=>{
+          if(!response.ok)throw new Error('HTTP '+response.status);
+          return response.json();
+        }).then(data=>{
+          if(atlasDisposed||globeInstance.current!==atlasGlobe||!Array.isArray(data.countries))return;
+          atlasLabelsRef.current.countries=data.countries.filter(label=>label.name&&Number.isFinite(label.lat)&&Number.isFinite(label.lng)&&Number.isFinite(label.minLabel));
+          atlasLabelsRef.current.tier=-1;
+          refreshAtlasLabels(true);
+        }).catch(error=>{if(!atlasDisposed)console.warn('Atlas country labels unavailable:',error);});
       }
       window.applyGlobePixelRatio(atlasGlobe, document.getElementById('globeViz'));
       onZoomHandler();
@@ -1140,6 +1239,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
 
       return () => {
         atlasDisposed = true;
+        const labelState=atlasLabelsRef.current;
+        labelState.ready=false;
+        if(labelState.timer!==null){clearTimeout(labelState.timer);labelState.timer=null;}
         if (atlasSurface) { if (atlasSurface.map) atlasSurface.map.dispose(); atlasSurface.dispose(); }
         globeContainer.removeEventListener('wheel', preventScroll);
         // Temporarily disabled double-click
