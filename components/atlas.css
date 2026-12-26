@@ -418,3 +418,19 @@ html.touch-ui .atlas-sheet-grip {background:#d3dae5a6}
 @media (max-width:640px) and (orientation:portrait) {
   html.touch-ui .wip-footer:not(.is-expanded) .era-band {height:7px;min-height:7px}
 }
+
+/* The scene, not the footer, dissolves into the continuous star field.
+   This keeps the compact timeline on the cosmos even when terrain fills
+   the viewport. Fade the map and its geographic markers together. */
+#globeViz {
+  --atlas-sky-fade-start:155px;
+  --atlas-sky-fade-end:80px;
+}
+#globeViz .scene-container,
+#globeViz .atlas-label-overlay {
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - var(--atlas-sky-fade-start)),transparent calc(100% - var(--atlas-sky-fade-end)),transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - var(--atlas-sky-fade-start)),transparent calc(100% - var(--atlas-sky-fade-end)),transparent 100%);
+}
+@media (max-height:560px) and (orientation:landscape) {
+  #globeViz {--atlas-sky-fade-start:100px;--atlas-sky-fade-end:62px}
+}
