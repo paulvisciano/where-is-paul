@@ -1,10 +1,7 @@
 /* Cinematic atlas: existing globe, stories and lifetime eras. */
 :root{--atlas-gold:#fbc365;--atlas-gold-bright:#ffd889;--atlas-ink:#080e16;--atlas-peek:148px}
 .atlas-brand{display:flex;align-items:center;gap:10px;margin-right:auto;color:var(--atlas-gold);pointer-events:none!important;min-width:0}
-.atlas-brand-mark{width:40px;height:40px;flex:0 0 40px;border:1.5px solid var(--atlas-gold);border-radius:50%;display:grid;place-items:center;background:#080e1699;box-shadow:0 0 18px #fbc36529}
-.atlas-brand-type{min-width:0}
 .atlas-brand h1{margin:0;font-family:var(--font-display);font-style:italic;font-weight:600;font-size:clamp(24px,3vw,34px);line-height:1.08;letter-spacing:-.055em;color:var(--atlas-gold-bright);text-shadow:0 2px 18px #000e}
-.atlas-brand-type>span{display:block;font:500 9px/1.35 var(--font-mono);text-transform:uppercase;letter-spacing:.14em;color:#e3d9c9;margin-top:5px}
 .search-combo{background:#090f17cc;border-color:#dee7f233;border-radius:15px}
 .search-combo__input{font-family:var(--font-sans);font-style:normal;font-size:14px}
 .search-combo__input::placeholder{color:#aeb7c3}
@@ -48,9 +45,7 @@
 @media (max-width:640px){
  .filter-topbar{padding:max(11px,env(safe-area-inset-top,0px)) 13px 10px;gap:9px}
  .atlas-brand{gap:8px;margin:0}
- .atlas-brand-mark{width:34px;height:34px;flex-basis:34px}
  .atlas-brand h1{font-size:25px}
- .atlas-brand-type>span{font-size:8px;margin-top:3px;letter-spacing:.1em}
  .search-combo{width:100%;height:43px}
  .filter-drawer{padding-top:calc(max(11px,env(safe-area-inset-top,0px)) + 103px)}
  .filter-drawer-inner{max-height:calc(100dvh - 142px)}
@@ -99,11 +94,8 @@ body{background:#050a12}
  padding:max(12px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));
  gap:8px;isolation:isolate
 }
-.filter-topbar::before{content:"";position:absolute;z-index:-1;inset:0 0 -25px;pointer-events:none;background:linear-gradient(180deg,#040810f2 0%,#0408109c 50%,transparent 100%)}
 .atlas-brand{flex:1 1 0;min-width:0;gap:8px;margin:0}
-.atlas-brand-mark{width:36px;height:36px;flex-basis:36px;background:#050b1290}
 .atlas-brand h1{font-family:"Dancing Script","Segoe Script","Brush Script MT",cursive;letter-spacing:-.055em;font-weight:600;font-style:italic;font-size:clamp(25px,4vw,38px);line-height:1.12;white-space:nowrap}
-.atlas-brand-type>span{font-size:8px;letter-spacing:.105em;white-space:nowrap;margin-top:4px}
 .atlas-header-actions{display:flex;align-items:center;gap:8px;flex:none}
 .atlas-header-actions .search-toggle,.atlas-header-actions .filter-toggle.filter-toggle--icon{
  width:44px;height:44px;min-width:44px;flex:0 0 44px;display:grid;place-items:center;padding:0;
@@ -162,10 +154,7 @@ html.touch-ui .era-tick{position:relative;left:auto!important}
 @media(max-width:640px){
  .filter-topbar{padding:max(10px,env(safe-area-inset-top,0px)) 12px 9px;gap:7px}
  .atlas-brand{gap:7px}
- .atlas-brand-mark{width:32px;height:32px;flex-basis:32px}
- .atlas-brand-mark svg{width:19px;height:19px}
  .atlas-brand h1{font-size:clamp(22px,6.3vw,30px)}
- .atlas-brand-type>span{font-size:clamp(6px,1.8vw,8px);letter-spacing:.065em}
  .atlas-header-actions{gap:7px}
  .atlas-header-actions .search-toggle,.atlas-header-actions .filter-toggle.filter-toggle--icon{width:42px;height:42px;min-width:42px;flex-basis:42px}
  .atlas-search-panel.search-combo{right:12px;left:12px;width:auto;top:calc(max(10px,env(safe-area-inset-top,0px)) + 50px)}
@@ -177,7 +166,7 @@ html.touch-ui .era-tick{position:relative;left:auto!important}
  html.touch-ui #globeViz::after{content:"";position:absolute;inset:auto 0 0;height:20%;background:linear-gradient(0deg,#050a12,transparent);pointer-events:none;z-index:2}
  html.touch-ui{--img-h:clamp(160px,29dvh,290px);--entry-w:clamp(174px,55vw,276px)}
 }
-@media(max-width:340px){.atlas-brand h1{font-size:20px}.atlas-brand-mark{display:none}.atlas-brand-type>span{font-size:7px}}
+@media(max-width:340px){.atlas-brand h1{font-size:20px}}
 @media(max-height:560px) and (orientation:landscape){html.touch-ui{--atlas-peek:100px}.atlas-globe-tools{top:calc(max(10px,env(safe-area-inset-top,0px)) + 52px)}}
 
 
@@ -188,9 +177,6 @@ html.touch-ui .era-tick{position:relative;left:auto!important}
  line-height:1.1;text-shadow:0 2px 10px #000e;
 }
 .atlas-brand h1 em{font-style:italic;font-weight:550;color:var(--atlas-gold-bright)}
-.atlas-brand-type>span{font:500 9px/1.25 var(--font-mono);color:#c8d1db;letter-spacing:.11em;margin-top:5px}
-.atlas-brand-mark{border:1.5px solid #fbc365;background:#0a1019e8;box-shadow:0 0 12px #fbc36524,inset 0 0 10px #fbc3650e}
-.filter-topbar::before{inset:0 0 -22px;background:linear-gradient(180deg,#040810fa 0%,#040810eb 65%,transparent 100%)}
 .atlas-header-actions .search-toggle,.atlas-header-actions .filter-toggle.filter-toggle--icon{background:#0c1420ed}
 html.touch-ui .timeline-scroll{padding-top:29px;padding-bottom:8px;overflow-x:auto;overflow-y:hidden}
 html.touch-ui .tl-entry__media{animation:none!important;transform-origin:center bottom}
@@ -225,15 +211,13 @@ html.touch-ui .wip-footer{bottom:0}
 .globe-photo-pin:focus-visible{outline:none}
 @media(max-width:640px){
  .atlas-brand h1{font-size:clamp(20px,5.8vw,28px);letter-spacing:-.055em}
- .atlas-brand-type>span{font-size:clamp(7px,1.85vw,9px);letter-spacing:.08em}
- .atlas-brand-mark{width:32px;height:32px;flex-basis:32px}
 }
 @media(max-width:640px) and (orientation:portrait){
  html.touch-ui{--entry-w:clamp(178px,60vw,300px);--img-h:clamp(158px,29dvh,290px);--touch-pin:52px}
  html.touch-ui #globeViz{top:46px;height:68dvh}
  html.touch-ui #globeViz::after{height:16%}
 }
-@media(max-width:340px){.atlas-brand h1{font-size:19px}.atlas-brand-type>span{font-size:7px}.atlas-brand-mark{display:none}}
+@media(max-width:340px){.atlas-brand h1{font-size:19px}}
 @media(max-height:560px) and (orientation:landscape){html.touch-ui .timeline-scroll{padding-top:20px}}
 
 
@@ -371,3 +355,11 @@ html.touch-ui .era-ticks,
 html.touch-ui .era-band,
 html.touch-ui .era-band-wrap{touch-action:pan-x}
 html.touch-ui #globeViz{touch-action:none}
+
+/* Floating wordmark: no header panel or decorative logo. */
+.filter-topbar{background:transparent;box-shadow:none;align-items:center}
+.filter-topbar::before{content:none;display:none}
+.atlas-brand{margin:0;gap:0}
+.atlas-brand h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.045em;white-space:nowrap;text-shadow:0 1px 5px #000d,0 2px 14px #0009}
+@media(max-width:640px){.atlas-brand h1{font-size:clamp(21px,6.2vw,29px)}}
+@media(max-width:340px){.atlas-brand h1{font-size:21px}}
