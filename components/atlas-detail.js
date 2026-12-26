@@ -16,16 +16,18 @@
     for(let row=0;row<manifest.rows;row++)for(let col=0;col<manifest.cols;col++){
       const lat=90-(row+.5)*stepY,lng=-180+(col+.5)*stepX;
       const dot=geoDot(lat,lng,pov);
-      if(dot<threshold)continue;
+      const focusLng=((pov.lng+180)%360+360)%360-180;
+      const cameraTile=col===Math.min(manifest.cols-1,Math.floor((focusLng+180)/stepX))&&row===Math.min(manifest.rows-1,Math.max(0,Math.floor((90-pov.lat)/stepY)));
+      if(!cameraTile&&dot<threshold)continue;
       // Include edge midpoints and the center so partially visible tiles
       // are not rejected simply because their corners fall outside the view.
       const samples=[-1,0,1].flatMap(dy=>[-1,0,1].map(dx=>[lat+dy*stepY/2,lng+dx*stepX/2]));
       const projected=samples.filter(([a,b])=>geoDot(a,b,pov)>Math.cos(horizon)-.04).map(([a,b])=>project(a,b,.001)).filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y));
-      if(!projected.length)continue;
+      if(!projected.length){if(cameraTile)candidates.push({id:col+'-'+row,col,row,lat,lng,width:stepX,height:stepY,dot,coverage:width*height});continue;}
       const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x)),minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
-      if(maxX<-32||minX>width+32||maxY<-32||minY>height+32)continue;
+      if(!cameraTile&&(maxX<-32||minX>width+32||maxY<-32||minY>height+32))continue;
       const coverage=Math.max(0,Math.min(maxX,width)-Math.max(minX,0))*Math.max(0,Math.min(maxY,height)-Math.max(minY,0));
-      candidates.push({id:col+'-'+row,col,row,lat,lng,width:stepX,height:stepY,dot,coverage});
+      candidates.push({id:col+'-'+row,col,row,lat,lng,width:stepX,height:stepY,dot,coverage:cameraTile?Math.max(coverage,width*height):coverage});
     }
     // Prioritize the visible viewport, including corners, before prefetching
     // tiles outside the screen.
@@ -45,7 +47,7 @@
     const memory=navigator.deviceMemory||4;
     const cap=mobile?(memory<=2?8:16):24;
     const concurrency=mobile?3:4;
-    const base=window.withBase?window.withBase('/assets/atlas-detail-v1/'):'/assets/atlas-detail-v1/';
+    const base=window.withBase?window.withBase('/assets/atlas-detail-v2/'):'/assets/atlas-detail-v2/';
     // withBase strips trailing slashes on some routes.
     const root=base.replace(/\/$/,'')+'/';
     let manifest=null,disposed=false,timer=null,frame=null,latest=null,enabled=false;
@@ -54,7 +56,7 @@
     let wanted=new Map(),retired=[];
     const loader=new THREE.TextureLoader();
     g.tileLat('lat').tileLng('lng').tileWidth('width').tileHeight('height')
-      .tileAltitude(.0012).tileUseGlobeProjection(true).tileCurvatureResolution(1.1)
+      .tileAltitude(.001).tileUseGlobeProjection(true).tileCurvatureResolution(.45)
       .tileMaterial(tile=>tile.material).tilesTransitionDuration(0);
     const disposeTile=tile=>{if(tile?.material){if(tile.material.map)tile.material.map.dispose();tile.material.dispose();}};
     function publish(){

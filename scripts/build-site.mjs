@@ -65,7 +65,7 @@ async function optimizeImage({ key, file }) {
 // the detail pyramid share the same color grade and Natural Earth boundaries.
 const atlasSourceUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x21600x10800.jpg';
 const atlasFallbackUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x5400x2700.jpg';
-const atlasDetailFolder = 'assets/atlas-detail-v1';
+const atlasDetailFolder = 'assets/atlas-detail-v2';
 const atlasDetailSize = 1024;
 async function buildAtlasTexture() {
   const root = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/';
@@ -138,7 +138,7 @@ async function buildAtlasTexture() {
   await (await renderGrade(4096)).webp({quality:89,effort:4}).toFile(path.join(output,'assets','atlas-earth-v7.webp'));
   console.log('Generated 4096x2048 atlas overview.');
   // Never advertise interpolated pixels as native high-resolution detail.
-  const detailWidth=meta.width>=16384?16384:meta.width>=8192?8192:0;
+  const detailWidth=meta.width>=20480?20480:meta.width>=16384?16384:meta.width>=8192?8192:0;
   if(!detailWidth){console.warn('Atlas detail unavailable: native imagery below 8192 pixels.');return;}
   try{
     const w=detailWidth,h=w/2,size=atlasDetailSize;

@@ -6,3 +6,15 @@
 .atlas-map-label[data-kind="continent"]{font-size:12px;font-weight:600;letter-spacing:.09em;color:#c4d5de;opacity:.8}
 .atlas-map-label[hidden]{display:none}
 @media(min-width:641px){.atlas-map-label{font-size:13px}.atlas-map-label[data-kind="continent"]{font-size:14px}}
+
+/* City labels use actual cartographic point anchors and remain sharp in
+   screen space, with alternate sides chosen to avoid photo pins. */
+.atlas-map-label[data-kind="city"]{color:#f0f0e9;font-size:12px;font-weight:550;opacity:.96;}
+.atlas-map-label[data-kind="city"]::before{content:"";position:absolute;width:4px;height:4px;border-radius:50%;background:#e6dfca;box-shadow:0 0 0 1px #12202b,0 0 3px #0008}
+.atlas-map-label[data-kind="city"][data-side="right"]{padding-left:8px}
+.atlas-map-label[data-kind="city"][data-side="right"]::before{left:0;top:50%;transform:translate(-50%,-50%)}
+.atlas-map-label[data-kind="city"][data-side="left"]{padding-right:8px}
+.atlas-map-label[data-kind="city"][data-side="left"]::before{right:0;top:50%;transform:translate(50%,-50%)}
+.atlas-map-label[data-kind="city"][data-side="below"]{padding-top:7px}
+.atlas-map-label[data-kind="city"][data-side="below"]::before{left:50%;top:0;transform:translate(-50%,-50%)}
+@media(min-width:641px){.atlas-map-label[data-kind="city"]{font-size:13px}}

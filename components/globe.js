@@ -165,13 +165,16 @@ window.atlasLabelTier = altitude => {
   if (altitude > 1.25) return 1;
   if (altitude > 0.8) return 2;
   if (altitude > 0.52) return 3;
-  return 4;
+  if (altitude > 0.32) return 4;
+  if (altitude > 0.18) return 5;
+  if (altitude > 0.095) return 6;
+  return 7;
 };
 
 window.atlasCountryLabelCandidates = (countries,tier) => {
   if (tier===0 || !countries.length) return window.ATLAS_CONTINENT_LABELS;
-  const maxLabel=[0,2.7,3.5,4.7,7][tier];
-  const size=[1.55,1.35,1.0,0.75,0.54][tier];
+  const maxLabel=[0,2.7,3.5,4.7,7,7,7,7][tier];
+  const size=[1.55,1.35,1.0,0.75,0.54,0.54,0.54,0.54][tier];
   return countries.filter(c=>c.minLabel<=maxLabel)
     .map(c=>({...c,size}));
 };
@@ -179,29 +182,34 @@ window.atlasCountryLabelCandidates = (countries,tier) => {
 // Only show country labels facing the camera and within the usable globe
 // viewport. Reserve space for other labels; larger countries take priority.
 window.selectAtlasCountryLabels = (candidates,pov,project,width,height,tier,reserved=[]) => {
-  if (!pov || !Number.isFinite(pov.altitude) || width<=0 || height<=0) return [];
-  const radians=Math.PI/180;
-  const cameraLat=pov.lat*radians;
-  const horizon=1/(1+Math.max(0.01,pov.altitude));
-  const boxes=reserved.slice();
-  const visible=[];
-  const cap=[8,14,20,26,32][tier];
-  const fontPx=tier===0?13:12;
+  if(!pov||!Number.isFinite(pov.altitude)||width<=0||height<=0)return [];
+  const rad=Math.PI/180,cameraLat=pov.lat*rad,horizon=1/(1+Math.max(.001,pov.altitude));
+  const boxes=reserved.slice(),visible=[],cap=[8,14,20,26,32,36,40,44][tier]||44;
   const collides=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+  const fits=box=>box.left>=5&&box.right<=width-5&&box.top>=58&&box.bottom<=height-18&&!boxes.some(other=>collides(box,other));
+  // Country names still orient the user at regional zooms, but cities take
+  // priority at closer views. Keep a few country labels as context.
+  let countryCount=0;
   for(const label of candidates){
-    const lat=label.lat*radians;
-    const dot=Math.sin(cameraLat)*Math.sin(lat)+Math.cos(cameraLat)*Math.cos(lat)*Math.cos((label.lng-pov.lng)*radians);
-    // Stay slightly inside the horizon; text on the extreme limb is illegible.
-    if(dot<horizon+0.025)continue;
+    if(label.kind==='country'&&tier>=5&&countryCount>=3)continue;
+    const lat=label.lat*rad;
+    const dot=Math.sin(cameraLat)*Math.sin(lat)+Math.cos(cameraLat)*Math.cos(lat)*Math.cos((label.lng-pov.lng)*rad);
+    if(dot<horizon-(tier>=5?.002:.0)+(tier>=5?0:.025))continue;
     let p;
-    try{p=project(label.lat,label.lng,0.005);}catch(e){continue;}
+    try{p=project(label.lat,label.lng,.0015);}catch(e){continue;}
     if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y))continue;
-    const half=Math.max(17,label.name.length*fontPx*0.31)+5;
-    const box={left:p.x-half,right:p.x+half,top:p.y-10,bottom:p.y+10};
-    if(box.left<5||box.right>width-5||box.top<58||box.bottom>height-18)continue;
-    if(boxes.some(other=>collides(box,other)))continue;
-    boxes.push(box);
-    visible.push({...label,x:p.x,y:p.y});
+    const city=label.kind==='city',fontPx=city?12:tier===0?13:12;
+    const textWidth=Math.max(25,label.name.length*fontPx*.63);
+    const positions=city?[
+      {side:'right',box:{left:p.x-4,right:p.x+textWidth+13,top:p.y-9,bottom:p.y+9}},
+      {side:'left',box:{left:p.x-textWidth-13,right:p.x+4,top:p.y-9,bottom:p.y+9}},
+      {side:'below',box:{left:p.x-textWidth/2-4,right:p.x+textWidth/2+4,top:p.y-4,bottom:p.y+22}}
+    ]:[{side:'center',box:{left:p.x-textWidth/2-5,right:p.x+textWidth/2+5,top:p.y-10,bottom:p.y+10}}];
+    const fit=positions.find(pos=>fits(pos.box));
+    if(!fit)continue;
+    boxes.push(fit.box);
+    visible.push({...label,x:p.x,y:p.y,side:fit.side});
+    if(label.kind==='country')countryCount++;
     if(visible.length>=cap)break;
   }
   return visible;
@@ -529,10 +537,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const isZooming = React.useRef(false);
   const touchStartX = React.useRef(null);
   const touchStartY = React.useRef(null);
-  const lastTap = React.useRef(0);
-  const doubleTapTimeout = React.useRef(null);
-  const pinchStartDistance = React.useRef(null);
-  const pinchStartAltitude = React.useRef(null);
   const selectedIdRef = React.useRef(selectedId);
   selectedIdRef.current = selectedId;
   const highlightedPointIdsRef = React.useRef(new Set());
@@ -540,7 +544,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const pinLodRef = React.useRef({ radius: null, posts: [], pins: [] });
   const atlasDetailRef=React.useRef(null);
   const atlasQualityRef=React.useRef(null);
-  const atlasLabelsRef = React.useRef({ ready:false, countries:[], tier:-1, candidates:[], lastUpdate:0, timer:null, overlay:null, nodes:[] });
+  const atlasLabelsRef = React.useRef({ ready:false, countries:[], cityIndex:null, citiesRequested:false, tier:-1, candidates:[], lastUpdate:0, timer:null, overlay:null, nodes:[] });
   const hexClusterRef = React.useRef(null);
   const hexClusterSheetRef = React.useRef(null);
   const [hexCluster, setHexCluster] = React.useState(null);
@@ -655,132 +659,50 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       }
     };
 
-    const handleTouchStart = (event) => {
-      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-globe-tools') || event.target.closest('.filter-topbar'))) {
-        return;
+    // OrbitControls handles map dragging and pinch zoom. A separate
+    // stationary-tap recognizer supports repeated, focal double taps.
+    let tap=null,lastTap=null;
+    const mapTarget=target=>target&&typeof target.closest==='function'&&target.closest('#globeViz')&&!target.closest('.globe-photo-pin,.overlay,.popover,.filter-drawer,.blog-post-drawer,.comic-episode-overlay,.hex-cluster-backdrop,.hex-cluster-sheet,.wip-footer,.atlas-globe-tools,.filter-topbar');
+    const handleTouchStart=event=>{
+      if(event.touches.length!==1||!mapTarget(event.target)){
+        tap=null;lastTap=null;touchStartX.current=null;touchStartY.current=null;return;
       }
-      if (event.touches.length === 1) {
-        touchStartX.current = event.touches[0].clientX;
-        touchStartY.current = event.touches[0].clientY;
-        const currentTime = new Date().getTime();
-        const timeSinceLastTap = currentTime - lastTap.current;
-
-        if (timeSinceLastTap < 300 && timeSinceLastTap > 0) {
-          clearTimeout(doubleTapTimeout.current);
-          handleDoubleZoom(event);
-        } else {
-          lastTap.current = currentTime;
-          doubleTapTimeout.current = setTimeout(() => {
-            touchStartX.current = null;
-            touchStartY.current = null;
-          }, 300);
-        }
-      } else if (event.touches.length === 2) {
-        const touch1 = event.touches[0];
-        const touch2 = event.touches[1];
-        pinchStartDistance.current = Math.hypot(
-          touch1.clientX - touch2.clientX,
-          touch1.clientY - touch2.clientY
-        );
-        pinchStartAltitude.current = globeInstance.current ? globeInstance.current.pointOfView().altitude : null;
-      }
+      const t=event.touches[0];
+      tap={id:t.identifier,x:t.clientX,y:t.clientY,time:Date.now()};
+      touchStartX.current=t.clientX;touchStartY.current=t.clientY;
     };
-
-    const handleDoubleZoom = (event) => {
-      if (!globeInstance.current || isZooming.current) return;
-
-      event.preventDefault();
-      event.stopPropagation();
-
-      const currentPOV = globeInstance.current.pointOfView();
-      const minAltitude = 0.8;
-      const defaultAltitude = 2.0;
-      let newAltitude;
-
-      if (currentPOV.altitude <= defaultAltitude) {
-        newAltitude = minAltitude;
-      } else {
-        newAltitude = defaultAltitude;
-      }
-
-      isZooming.current = true;
-      globeInstance.current.pointOfView({
-        lat: currentPOV.lat,
-        lng: currentPOV.lng,
-        altitude: newAltitude
-      }, 500);
-
-      setTimeout(() => {
-        isZooming.current = false;
-      }, 500);
+    const handleTouchMove=event=>{
+      if(!tap)return;
+      const t=event.touches.length===1?Array.from(event.touches).find(t=>t.identifier===tap.id):null;
+      if(!t||Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10){tap=null;lastTap=null;}
     };
-
-    const handleTouchMove = (event) => {
-      if (event.target.closest('.overlay') || event.target.closest('.popover') || event.target.closest('.filter-drawer') || event.target.closest('.blog-post-drawer') || event.target.closest('.comic-episode-overlay') || event.target.closest('.hex-cluster-backdrop') || event.target.closest('.hex-cluster-sheet') || (event.target.closest('.wip-footer') || event.target.closest('.atlas-globe-tools') || event.target.closest('.filter-topbar'))) {
-        return;
-      }
-      // Globe gestures never control timeline visibility. The footer owns its swipe.
-      if (event.touches.length === 1 && popoverContent && touchStartX.current !== null && touchStartY.current !== null) {
-        // Prevent dismissing popover when touch starts on the globe
-        if (event.target.closest('#globeViz')) {
-          touchStartX.current = null;
-          touchStartY.current = null;
-          return;
-        }
-        if (touchStartX.current < 24) return;
-        const touchEndX = event.touches[0].clientX;
-        const touchEndY = event.touches[0].clientY;
-        const deltaX = touchEndX - touchStartX.current;
-        const deltaY = touchEndY - touchStartY.current;
-        const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-
-        if (distance > 50) {
-          setPopoverContent(null);
-          setSelectedId(null);
-          touchStartX.current = null;
-          touchStartY.current = null;
-        }
-      } else if (event.touches.length === 2) {
-        event.preventDefault();
-        if (!globeInstance.current || isZooming.current) return;
-
-        const touch1 = event.touches[0];
-        const touch2 = event.touches[1];
-        const currentDistance = Math.hypot(
-          touch1.clientX - touch2.clientX,
-          touch1.clientY - touch2.clientY
-        );
-
-        if (pinchStartDistance.current && pinchStartAltitude.current) {
-          const scale = currentDistance / pinchStartDistance.current;
-          const currentPOV = globeInstance.current.pointOfView();
-          let newAltitude = pinchStartAltitude.current / scale;
-
-          const minAltitude = 0.4;
-          const maxAltitude = 3.5;
-          newAltitude = Math.max(minAltitude, Math.min(maxAltitude, newAltitude));
-
-          globeInstance.current.pointOfView({
-            lat: currentPOV.lat,
-            lng: currentPOV.lng,
-            altitude: newAltitude
-          }, 0);
-        }
-      }
+    const handleTouchEnd=event=>{
+      const t=tap&&Array.from(event.changedTouches||[]).find(t=>t.identifier===tap.id);
+      if(t&&event.touches.length===0&&Date.now()-tap.time<300&&Math.hypot(t.clientX-tap.x,t.clientY-tap.y)<=10){
+        const now=Date.now(),previous=lastTap;
+        if(previous&&now-previous.time<310&&Math.hypot(t.clientX-previous.x,t.clientY-previous.y)<38){
+          const g=globeInstance.current,viz=document.getElementById('globeViz');
+          lastTap=null;
+          if(g&&viz){
+            const pov=g.pointOfView(),rect=viz.getBoundingClientRect();
+            const hit=typeof g.toGlobeCoords==='function'?g.toGlobeCoords(t.clientX-rect.left,t.clientY-rect.top):null;
+            const altitude=window.atlasNextZoomAltitude(pov.altitude);
+            if(altitude<pov.altitude-.0001){
+              if(event.cancelable)event.preventDefault();
+              if(g.controls())g.controls().autoRotate=false;
+              g.pointOfView({lat:hit?.lat??pov.lat,lng:hit?.lng??pov.lng,altitude},450);
+            }
+          }
+        }else lastTap={x:t.clientX,y:t.clientY,time:now};
+      }else if(tap)lastTap=null;
+      tap=null;touchStartX.current=null;touchStartY.current=null;
     };
-
-    const handleTouchEnd = (event) => {
-      touchStartX.current = null;
-      touchStartY.current = null;
-      pinchStartDistance.current = null;
-      pinchStartAltitude.current = null;
-    };
-
+    const handleTouchCancel=()=>{tap=null;lastTap=null;touchStartX.current=null;touchStartY.current=null;};
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('touchstart', handleTouchStart, { passive: false });
     document.addEventListener('touchmove', handleTouchMove, { passive: false });
     document.addEventListener('touchend', handleTouchEnd);
-    document.addEventListener('touchcancel', handleTouchEnd);
+    document.addEventListener('touchcancel', handleTouchCancel);
     const globeContainer = document.getElementById('globeViz');
     // Temporarily disable double-click to prevent errors
     // if (globeContainer) {
@@ -792,7 +714,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       document.removeEventListener('touchstart', handleTouchStart);
       document.removeEventListener('touchmove', handleTouchMove);
       document.removeEventListener('touchend', handleTouchEnd);
-      document.removeEventListener('touchcancel', handleTouchEnd);
+      document.removeEventListener('touchcancel', handleTouchCancel);
       // Temporarily disabled double-click
       // if (globeContainer) {
       //   globeContainer.removeEventListener('dblclick', handleDoubleZoom);
@@ -907,24 +829,42 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     if(state.timer!==null){clearTimeout(state.timer);state.timer=null;}
     state.lastUpdate=now;
     if(tier!==state.tier){state.tier=tier;state.candidates=window.atlasCountryLabelCandidates(state.countries,tier);}
+    if(tier>=3&&!state.citiesRequested&&window.buildAtlasCityIndex){
+      state.citiesRequested=true;
+      const url=window.withBase?window.withBase('/assets/atlas-cities-v1.json'):'/assets/atlas-cities-v1.json';
+      fetch(url).then(response=>{
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        return response.json();
+      }).then(data=>{
+        if(!state.ready||globeInstance.current!==g||!Array.isArray(data.cities))return;
+        state.cityIndex=window.buildAtlasCityIndex(data.cities);
+        refreshAtlasLabels(true);
+      }).catch(error=>{
+        if(state.ready)console.warn('Atlas cities unavailable; retaining country labels:',error);
+      });
+    }
+    const cityCandidates=tier>=3&&state.cityIndex?window.atlasNearbyCities(state.cityIndex,pov,tier):[];
+    const candidates=tier>=5?[...cityCandidates,...state.candidates]:[...state.candidates,...cityCandidates];
     const project=(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt);
     const mobile=document.documentElement.classList.contains('touch-ui');
     const half=mobile?30:25,head=mobile?77:65;
     const horizon=1/(1+Math.max(.01,pov.altitude));
-    const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:202}]:[];
+    const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:268}]:[];
     // Exclude the actual projected footprint of every visible photo pin.
     for(const pin of pinLodRef.current.pins){
       if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015)continue;
-      const p=project(pin.lat,pin.lng,.004);
+      const p=project(pin.lat,pin.lng,.0018);
       if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))reserved.push({left:p.x-half,right:p.x+half,top:p.y-head,bottom:p.y+8});
     }
-    const selected=window.selectAtlasCountryLabels(state.candidates,pov,project,viz.clientWidth,viz.clientHeight,tier,reserved);
+    const selected=window.selectAtlasCountryLabels(candidates,pov,project,viz.clientWidth,viz.clientHeight,tier,reserved);
     for(let i=0;i<state.nodes.length;i++){
       const node=state.nodes[i],label=selected[i];
       if(!label){if(!node.hidden)node.hidden=true;continue;}
       if(node.textContent!==label.name)node.textContent=label.name;
       if(node.dataset.kind!==label.kind)node.dataset.kind=label.kind;
-      node.style.transform='translate3d('+Math.round(label.x)+'px,'+Math.round(label.y)+'px,0) translate(-50%,-50%)';
+      if(node.dataset.side!==label.side)node.dataset.side=label.side;
+      const anchor=label.side==='right'?'translate(0,-50%)':label.side==='left'?'translate(-100%,-50%)':label.side==='below'?'translate(-50%,0)':'translate(-50%,-50%)';
+      node.style.transform='translate3d('+Math.round(label.x)+'px,'+Math.round(label.y)+'px,0) '+anchor;
       if(node.hidden)node.hidden=false;
     }
   };
@@ -939,13 +879,11 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
 
     // Stay length remains encoded by hex color, not by tall extrusions.
     // Flat surface markers let the photographic pins read as the main layer.
-    if (isMobile) {
-      hexBinResolution = altitude >= 1.5 ? 3 : 4;
-      hexAltitude = altitude >= 1.5 ? 0.009 : 0.015;
-    } else {
-      hexBinResolution = altitude >= 1.6 ? 3 : 4;
-      hexAltitude = altitude >= 1.6 ? 0.009 : 0.015;
-    }
+    const previousHex=hexLodRef.current.resolution;
+    if(altitude<(previousHex===6?.20:.16)){hexBinResolution=6;hexAltitude=.0015;}
+    else if(altitude<(previousHex===5?.43:.35)){hexBinResolution=5;hexAltitude=.002;}
+    else if(altitude<(previousHex===4?1.6:1.48)){hexBinResolution=4;hexAltitude=.004;}
+    else{hexBinResolution=3;hexAltitude=.009;}
 
     const prev = hexLodRef.current;
     if (prev.resolution !== hexBinResolution) {
@@ -1001,7 +939,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         .htmlElementsData([])
         .htmlLat('lat')
         .htmlLng('lng')
-        .htmlAltitude(0.004)
+        .htmlAltitude(0.0018)
         .htmlTransitionDuration(0)
         .htmlElement(window.createGlobePhotoPin)
         .ringsData([])
@@ -1087,7 +1025,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         const state=atlasLabelsRef.current;
         const overlay=document.createElement('div');overlay.className='atlas-label-overlay';overlay.setAttribute('aria-hidden','true');
         const fragment=document.createDocumentFragment();
-        state.nodes=Array.from({length:32},()=>{const node=document.createElement('span');node.className='atlas-map-label';node.hidden=true;fragment.appendChild(node);return node;});
+        state.nodes=Array.from({length:44},()=>{const node=document.createElement('span');node.className='atlas-map-label';node.hidden=true;fragment.appendChild(node);return node;});
         overlay.appendChild(fragment);viz.appendChild(overlay);state.overlay=overlay;state.ready=true;
         const labelUrl=window.withBase?window.withBase('/assets/atlas-countries-v1.json'):'/assets/atlas-countries-v1.json';
         fetch(labelUrl).then(response=>{
@@ -1143,8 +1081,13 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         globeInstance.current.controls().autoRotate = true;
         globeInstance.current.controls().autoRotateSpeed = 0.1;
         globeInstance.current.controls().enableZoom = true;
-        globeInstance.current.controls().minDistance = 145;
-        globeInstance.current.controls().maxDistance = 700;
+        const radius=typeof atlasGlobe.getGlobeRadius==='function'?atlasGlobe.getGlobeRadius():100;
+        globeInstance.current.controls().minDistance = radius*(1+window.ATLAS_MIN_ALTITUDE);
+        globeInstance.current.controls().maxDistance = radius*(1+window.ATLAS_MAX_ALTITUDE);
+        // Keep the camera's near plane small enough for close geographic
+        // exploration, while avoiding below-surface navigation.
+        const camera=atlasGlobe.camera();
+        camera.near=.08;camera.updateProjectionMatrix();
         qualityControls=globeInstance.current.controls();
         qualityControls.addEventListener('start',qualityStart);
         qualityControls.addEventListener('end',qualityEnd);
@@ -2192,6 +2135,10 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     React.createElement('div',{className:'atlas-globe-tools',role:'group','aria-label':'Globe controls'},
       React.createElement('button',{type:'button',title:'Toggle timeline','aria-label':'Toggle timeline',onClick:()=>{const f=document.querySelector('.wip-footer');window.dispatchEvent(new Event(f && f.classList.contains('is-expanded')?'wip-footer-collapse':'wip-footer-expand'));}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'}))),
+      React.createElement('button',{type:'button',title:'Zoom in','aria-label':'Zoom in',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({...p,altitude:window.atlasNextZoomAltitude(p.altitude)},380);}},
+        React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':'true'},React.createElement('path',{d:'M12 5v14M5 12h14'}))),
+      React.createElement('button',{type:'button',title:'Zoom out','aria-label':'Zoom out',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({...p,altitude:window.atlasClampAltitude(p.altitude/.52)},380);}},
+        React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':'true'},React.createElement('path',{d:'M5 12h14'}))),
       React.createElement('button',{type:'button',title:'World view','aria-label':'Zoom out to world view',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({lat:p.lat,lng:p.lng,altitude:document.documentElement.classList.contains('touch-ui')?2.8:2.2},650);}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':'true'},React.createElement('circle',{cx:12,cy:12,r:9}),React.createElement('ellipse',{cx:12,cy:12,rx:4,ry:9}),React.createElement('path',{d:'M3 12h18M5 7h14M5 17h14'}))),
       React.createElement('button',{type:'button',title:'Latest story','aria-label':'Open latest story',onClick:()=>{window.dispatchEvent(new Event('wip-footer-expand'));if(onLatest)onLatest();}},
