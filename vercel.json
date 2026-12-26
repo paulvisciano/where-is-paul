@@ -6,35 +6,61 @@
   "cleanUrls": false,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/moments/:city/:date/", "destination": "/moments/:city/:date", "permanent": true }
+    {
+      "source": "/moments/:city/:date/",
+      "destination": "/moments/:city/:date",
+      "permanent": true
+    }
   ],
   "rewrites": [
-    { "source": "/moments/:city/:date/content", "destination": "/moments/:city/:date/content.html" },
-    { "source": "/components/interactive-episode", "destination": "/components/interactive-episode.html" }
+    {
+      "source": "/assets/atlas-sentinel-v1/:path*",
+      "destination": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless/default/WGS84/:path*"
+    },
+    {
+      "source": "/moments/:city/:date/content",
+      "destination": "/moments/:city/:date/content.html"
+    },
+    {
+      "source": "/components/interactive-episode",
+      "destination": "/components/interactive-episode.html"
+    }
   ],
   "headers": [
     {
       "source": "/(.*\\.(?:css|js))",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     },
     {
       "source": "/(.*\\.(?:json|svg|png|ico|jpg|jpeg|webp|avif|gif|woff|woff2|ttf))",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
       ]
     },
     {
       "source": "/index.html",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
       ]
     },
     {
       "source": "/moments/(.*).html",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
       ]
     }
   ]

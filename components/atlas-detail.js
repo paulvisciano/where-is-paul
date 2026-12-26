@@ -41,77 +41,139 @@
     return Math.max(.75,Math.min(dpr||1,cap,Math.sqrt(budget/Math.max(1,width*height))));
   };
 
+  // WGS84 geographic tiles map directly onto latitude/longitude sphere patches.
+  const wrap=(v,n)=>((v%n)+n)%n;
+  const wrapLng=(lng,center)=>center+wrap(lng-center+180,360)-180;
+  window.atlasSatelliteTiles=(pov,hits,width,height,cap=28,dpr=1)=>{
+    if(!pov||pov.altitude>.78||width<=0||height<=0)return [];
+    const center=pov.lng,valid=(hits||[]).filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+    if(valid.length<4)return [];
+    let south=Math.min(...valid.map(p=>p.lat)),north=Math.max(...valid.map(p=>p.lat));
+    let west=Math.min(...valid.map(p=>wrapLng(p.lng,center))),east=Math.max(...valid.map(p=>wrapLng(p.lng,center)));
+    const latPad=Math.max(.001,(north-south)*.05),lngPad=Math.max(.001,(east-west)*.05);
+    south=Math.max(-89.999999,south-latPad);north=Math.min(89.999999,north+latPad);
+    west-=lngPad;east+=lngPad;
+    if(east-west>=359){west=center-179.99;east=center+179.99;}
+    const ratio=Math.min(2.5,Math.max(1,dpr||1));
+    const desired=Math.max((east-west)*256/(width*ratio),(north-south)*256/(height*ratio),.0001);
+    let z=Math.max(3,Math.min(13,Math.ceil(Math.log2(180/desired))));
+    let bounds;
+    for(;z>=0;z--){
+      const rows=2**z,cols=rows*2,step=180/rows;
+      const x0=Math.floor((west+180)/step),x1=Math.floor((east+180)/step);
+      const y0=Math.max(0,Math.floor((90-north)/step)),y1=Math.min(rows-1,Math.floor((90-south)/step));
+      bounds={z,rows,cols,step,x0,x1,y0,y1};
+      if((x1-x0+1)*(y1-y0+1)<=cap||z===0)break;
+    }
+    const {rows,cols,step,x0,x1,y0,y1}=bounds;
+    const result=[],seen=new Set();
+    for(let row=y0;row<=y1;row++)for(let x=x0;x<=x1;x++){
+      const col=wrap(x,cols),id='s-'+z+'-'+row+'-'+col;
+      if(seen.has(id))continue;seen.add(id);
+      const lat=90-(row+.5)*step,lng=-180+(col+.5)*step;
+      result.push({id,z,row,col,lat,lng,width:step,height:step,remote:true,
+        altitude:.00038+z*.00002,dot:geoDot(lat,lng,pov)});
+    }
+    return result.sort((a,b)=>b.dot-a.dot);
+  };
+  window.atlasSatelliteUrl=tile=>'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless/default/WGS84/'+tile.z+'/'+tile.row+'/'+tile.col+'.jpg';
+
   window.createAtlasDetailLayer=(g,viz)=>{
     if(!g||typeof g.tilesData!=='function'||!viz)return null;
     const mobile=document.documentElement.classList.contains('touch-ui');
     const memory=navigator.deviceMemory||4;
-    const cap=mobile?(memory<=2?8:16):24;
-    const concurrency=mobile?3:4;
-    const base=window.withBase?window.withBase('/assets/atlas-detail-v3/'):'/assets/atlas-detail-v3/';
-    // withBase strips trailing slashes on some routes.
-    const root=base.replace(/\/$/,'')+'/';
-    let manifest=null,disposed=false,timer=null,frame=null,latest=null,enabled=false;
+    const cap=mobile?(memory<=2?8:16):24, satelliteCap=mobile?(memory<=2?16:32):48;
+    const concurrency=mobile?4:6;
+    const based=path=>window.withBase?window.withBase(path):path;
+    const root=based('/assets/atlas-detail-v4/').replace(/\/$/,'')+'/';
+    let manifest=null,disposed=false,timer=null,frame=null,latest=null,enabled=false,satelliteEnabled=false;
     let lastUpdate=0;
-    const active=new Map(),pending=new Set(),failed=new Set();
+    const active=new Map(),pending=new Set(),failed=new Map();
     let wanted=new Map(),retired=[];
     const loader=new THREE.TextureLoader();
+    loader.setCrossOrigin('anonymous');
     g.tileLat('lat').tileLng('lng').tileWidth('width').tileHeight('height')
-      .tileAltitude(.001).tileUseGlobeProjection(true).tileCurvatureResolution(.45)
+      .tileAltitude(t=>t.altitude||.00012).tileUseGlobeProjection(true).tileCurvatureResolution(.32)
       .tileMaterial(tile=>tile.material).tilesTransitionDuration(0);
+    const credit=document.createElement('div');
+    credit.className='atlas-imagery-credit';credit.hidden=true;
+    const source=document.createElement('a');source.href='https://s2maps.eu';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Sentinel-2 cloudless';
+    const eox=document.createElement('a');eox.href='https://eox.at';eox.target='_blank';eox.rel='noopener noreferrer';eox.textContent='EOX IT Services GmbH';
+    credit.append(source,' · ',eox,' · modified Copernicus Sentinel data 2016 & 2017');
+    viz.appendChild(credit);
     const disposeTile=tile=>{if(tile?.material){if(tile.material.map)tile.material.map.dispose();tile.material.dispose();}};
+    function remove(id){const tile=active.get(id);if(tile){active.delete(id);retired.push(tile);}}
+    function trim(){
+      const complete=Array.from(wanted.values()).filter(t=>t.remote).every(t=>active.has(t.id));
+      const stale=Array.from(active.values()).filter(t=>!wanted.has(t.id));
+      for(const t of stale)if(!t.remote||!satelliteEnabled||complete)remove(t.id);
+      const remaining=Array.from(active.values()).filter(t=>!wanted.has(t.id));
+      while(remaining.length>satelliteCap){remove(remaining.shift().id);}
+    }
     function publish(){
       if(frame!==null)return;
       frame=requestAnimationFrame(()=>{
         frame=null;if(disposed)return;
         g.tilesData(Array.from(active.values()));
-        // Let Globe.GL detach old meshes before releasing their resources.
-        const old=retired;retired=[];
-        old.forEach(disposeTile);
+        credit.hidden=!Array.from(active.values()).some(t=>t.remote);
+        const old=retired;retired=[];old.forEach(disposeTile);
       });
     }
     function pump(){
       if(disposed)return;
       for(const [id,tile] of wanted){
         if(pending.size>=concurrency)break;
-        if(active.has(id)||pending.has(id)||failed.has(id))continue;
+        if(active.has(id)||pending.has(id)||(failed.get(id)||0)>Date.now())continue;
         pending.add(id);
-        loader.load(root+'t-'+tile.col+'-'+tile.row+'.webp',texture=>{
+        const success=texture=>{
           pending.delete(id);
           if(disposed||!wanted.has(id)){texture.dispose();pump();return;}
           if(THREE.SRGBColorSpace===undefined&&THREE.sRGBEncoding!==undefined)texture.encoding=THREE.sRGBEncoding;
-          texture.colorSpace='srgb';texture.generateMipmaps=true;
-          texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;
+          texture.colorSpace='srgb';
+          const image=texture.image,pot=image&&image.width&&image.height&&!(image.width&(image.width-1))&&!(image.height&(image.height-1));
+          texture.generateMipmaps=!!pot;
+          texture.minFilter=pot?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;
           const renderer=g.renderer&&g.renderer();
-          if(renderer?.capabilities)texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+          if(renderer?.capabilities)texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
           const material=new THREE.MeshBasicMaterial({map:texture,color:0xffffff,toneMapped:false});
           active.set(id,{...wanted.get(id),material});
-          publish();pump();
-        },undefined,()=>{pending.delete(id);failed.add(id);pump();});
+          failed.delete(id);trim();publish();pump();
+        };
+        const fail=()=>{pending.delete(id);failed.set(id,Date.now()+60000);pump();};
+        if(tile.remote){
+          loader.load(window.atlasSatelliteUrl(tile),success,undefined,()=>{
+            if(disposed||!wanted.has(id)){pending.delete(id);pump();return;}
+            loader.load(based('/assets/atlas-sentinel-v1/'+tile.z+'/'+tile.row+'/'+tile.col+'.jpg'),success,undefined,fail);
+          });
+        }else loader.load(root+'t-'+tile.col+'-'+tile.row+'.webp',success,undefined,fail);
       }
     }
     function update(){
-      timer=null;if(disposed||!manifest||!latest)return;
+      timer=null;if(disposed||!latest)return;
       lastUpdate=performance.now();
       enabled=latest.altitude<=(enabled?detailExit:detailEnter);
-      const tiles=enabled?window.atlasVisibleDetailTiles(manifest,latest,(a,b,c)=>g.getScreenCoords(a,b,c),viz.clientWidth,viz.clientHeight,cap):[];
-      wanted=new Map(tiles.map(t=>[t.id,t]));
-      let changed=false;
-      for(const [id,tile] of active)if(!wanted.has(id)){active.delete(id);retired.push(tile);changed=true;}
-      if(changed)publish();
-      pump();
+      satelliteEnabled=latest.altitude<=(satelliteEnabled?.78:.68);
+      const w=viz.clientWidth,h=viz.clientHeight;
+      const native=enabled&&manifest?window.atlasVisibleDetailTiles(manifest,latest,(a,b,c)=>g.getScreenCoords(a,b,c),w,h,cap):[];
+      let satellite=[];
+      if(satelliteEnabled&&typeof g.toGlobeCoords==='function'){
+        const hits=[];
+        for(const y of [0,.5,1])for(const x of [0,.5,1]){
+          try{const hit=g.toGlobeCoords(Math.max(1,Math.min(w-1,x*w)),Math.max(1,Math.min(h-1,y*h)));if(hit)hits.push(hit);}catch(_){}
+        }
+        const renderer=g.renderer&&g.renderer();
+        satellite=window.atlasSatelliteTiles(latest,hits,w,h,satelliteCap,renderer?.getPixelRatio?.()||window.devicePixelRatio||1);
+      }
+      wanted=new Map([...satellite,...native].map(t=>[t.id,t]));
+      trim();publish();pump();
     }
     function schedule(pov){
       if(disposed||!pov)return;
       latest={...pov};
-      if(!manifest)return;
-      if(pov.altitude>detailExit&&!enabled&&!active.size&&!pending.size)return;
-      // Leading/trailing throttle: start requesting visible detail as soon
-      // as zoom enters the region, and keep updating during camera motion.
-      // A timer is never reset by successive camera events.
-      const delay=Math.max(0,110-(performance.now()-lastUpdate));
+      if(pov.altitude>detailExit&&!enabled&&!satelliteEnabled&&!active.size&&!pending.size)return;
+      const delay=Math.max(0,140-(performance.now()-lastUpdate));
       if(timer!==null)return;
-      if(delay===0)update();
-      else timer=setTimeout(update,delay);
+      if(delay===0)update();else timer=setTimeout(update,delay);
     }
     fetch(root+'manifest.json').then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(data=>{
       if(disposed||!data.available||!Number.isInteger(data.cols)||!Number.isInteger(data.rows)||data.cols!==data.rows*2)return;
@@ -119,7 +181,7 @@
     }).catch(()=>{});
     return {schedule,dispose(){
       disposed=true;if(timer!==null)clearTimeout(timer);if(frame!==null)cancelAnimationFrame(frame);
-      g.tilesData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();
+      g.tilesData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();credit.remove();
     }};
   };
 })();

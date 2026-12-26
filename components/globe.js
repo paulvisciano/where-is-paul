@@ -240,6 +240,19 @@ window.atlasCompactStay = days => {
   return rounded + (unit === 365 ? ' yr' : ' mo');
 };
 
+window.atlasMomentCameraTarget = (post,pov) => {
+  const loc=post?.location||post;
+  if(!loc||loc.lat==null||loc.lng==null)return null;
+  const lat=Number(loc.lat),lng=Number(loc.lng);
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90)return null;
+  const rad=Math.PI/180,oldLat=(pov?.lat||0)*rad;
+  const dot=Math.sin(oldLat)*Math.sin(lat*rad)+Math.cos(oldLat)*Math.cos(lat*rad)*Math.cos((lng-(pov?.lng||0))*rad);
+  const distance=Math.acos(Math.max(-1,Math.min(1,dot)))/rad;
+  const oldAltitude=Number.isFinite(pov?.altitude)?pov.altitude:.85;
+  const altitude=Math.min(.85,Math.max(.065,oldAltitude,distance>30?.65:distance>8?.28:.065));
+  return {lat:Math.max(-89.9,Math.min(89.9,lat)),lng:((lng+180)%360+360)%360-180,altitude};
+};
+
 window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
   const groups = new Map();
   (posts || []).forEach(function(post) {
@@ -577,6 +590,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const drawerRef = React.useRef(null);
   const blogDrawerRef = React.useRef(null);
   const isZooming = React.useRef(false);
+  const timelineFlightTimer = React.useRef(null);
   const touchStartX = React.useRef(null);
   const touchStartY = React.useRef(null);
   const selectedIdRef = React.useRef(selectedId);
@@ -790,45 +804,26 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
 
   React.useEffect(() => {
     setZoomCallback(() => (post) => {
-      if (!globeInstance.current || !post) {
-        return;
-      }
-
-      try {
-        if (window.showMomentCard) {
-          window.showMomentCard(post);
-        }
-        if (isZooming.current) {
-          return;
-        }
-        isZooming.current = true;
-        globeInstance.current.controls().autoRotate = false;
-
-        const currentPOV = globeInstance.current.pointOfView();
-        const currentAltitude = currentPOV.altitude;
-        const targetAltitude = currentAltitude > 1.2 ? 1.2 : currentAltitude;
-        const offsetLat = post.location.lat - 15;
-        const offsetLng = post.location.lng - 3;
-
-        globeInstance.current.pointOfView({
-          lat: offsetLat,
-          lng: offsetLng,
-          altitude: targetAltitude
-        }, 600);
-
-        waitForZoom(600).then(() => {
-          if (globeInstance.current.controls()) {
-            globeInstance.current.controls().enableDamping = true;
-            globeInstance.current.controls().dampingFactor = 0.2;
-          }
-          setSelectedId(post.id);
-          isZooming.current = false;
-        });
-      } catch (error) {
-        isZooming.current = false;
-      }
+      const globe=globeInstance.current;
+      if(!globe||!post)return;
+      const full=(window.momentsInTime||[]).find(m=>m.id===post.id)||post;
+      const target=window.atlasMomentCameraTarget(full,globe.pointOfView());
+      if(!target)return;
+      if(timelineFlightTimer.current!==null)clearTimeout(timelineFlightTimer.current);
+      isZooming.current=true;
+      if(full.id)selectedIdRef.current=full.id;
+      try{
+        const controls=globe.controls();
+        controls.autoRotate=false;
+        const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:850;
+        globe.pointOfView(target,duration);
+        timelineFlightTimer.current=setTimeout(()=>{
+          timelineFlightTimer.current=null;isZooming.current=false;
+        },duration+60);
+      }catch(error){isZooming.current=false;}
     });
-  }, [setZoomCallback, setSelectedId]);
+    return ()=>{if(timelineFlightTimer.current!==null)clearTimeout(timelineFlightTimer.current);};
+  }, [setZoomCallback]);
 
   const refreshHexColors = () => {
     if (!globeInstance.current) return;
@@ -894,7 +889,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:268}]:[];
     const footer = document.querySelector('.wip-footer');
     if (footer) {
-      const top = footer.getBoundingClientRect().top - viz.getBoundingClientRect().top;
+      const handle=footer.querySelector('.atlas-sheet-handle');
+      const visibleTop=mobile&&handle?handle.getBoundingClientRect().top:footer.getBoundingClientRect().top;
+      const top = visibleTop - viz.getBoundingClientRect().top;
       if (top > 0 && top < viz.clientHeight) reserved.push({left:0,right:viz.clientWidth,top,bottom:viz.clientHeight});
     }
     // Exclude the actual projected footprint of every visible photo pin.
@@ -952,7 +949,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       pinLodRef.current.pins=pins;
       globeInstance.current.htmlElementsData(pins);
     }
-    const canRotate = altitude > 2.0 && !selectedIdRef.current && !hexClusterRef.current;
+    const canRotate = altitude > 2.0 && !isZooming.current && !selectedIdRef.current && !hexClusterRef.current;
     const controls=globeInstance.current.controls();
     if(controls.autoRotate!==canRotate)controls.autoRotate=canRotate;
 
@@ -1022,7 +1019,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // The authored texture already contains lighting. Use an unlit
       // material so the renderer cannot double-light it or clip highlights.
       // Keep the original night Earth visible if the local asset fails.
-      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v8.webp') : '/assets/atlas-earth-v8.webp';
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v9.webp') : '/assets/atlas-earth-v9.webp';
       let atlasSurface = null;
       let atlasDisposed = false;
       let qualityTimer=null,qualityControls=null,qualityMoving=false,qualityNear=null;
@@ -1086,6 +1083,15 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         }).catch(error=>{if(!atlasDisposed)console.warn('Atlas country labels unavailable:',error);});
       }
       if(window.createAtlasDetailLayer)atlasDetailRef.current=window.createAtlasDetailLayer(atlasGlobe,viz);
+      // Screen-space borders do not become thick white stripes as users zoom.
+      if(typeof atlasGlobe.pathsData==='function'){
+        const borderUrl=window.withBase?window.withBase('/assets/atlas-borders-v1.json'):'/assets/atlas-borders-v1.json';
+        fetch(borderUrl).then(response=>{if(!response.ok)throw Error('HTTP '+response.status);return response.json();}).then(lines=>{
+          if(atlasDisposed||!Array.isArray(lines)||globeInstance.current!==atlasGlobe)return;
+          atlasGlobe.pathPointLat(p=>p[0]).pathPointLng(p=>p[1]).pathPointAlt(.00085)
+            .pathStroke(null).pathColor(()=> 'rgba(219,233,231,0.57)').pathResolution(.35).pathTransitionDuration(0).pathsData(lines);
+        }).catch(error=>{if(!atlasDisposed)console.warn('Atlas boundaries unavailable:',error);});
+      }
       window.applyGlobePixelRatio(atlasGlobe, viz);
       onZoomHandler();
 

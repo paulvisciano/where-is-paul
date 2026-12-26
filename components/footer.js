@@ -528,22 +528,35 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     // Preserve finger identity, cancel multi-touch and let horizontal
     // swipes keep scrubbing instead of toggling the panel.
     let swipe=null,suppressClickUntil=0;
+    const clearDrag=()=>{
+      footer.classList.remove('is-dragging');
+      footer.style.removeProperty('--atlas-story-offset');
+    };
     const onTouchStart=event=>{
       if(!isTouch||event.touches.length!==1||!event.target.closest('.atlas-sheet-handle,.timeline-scroll,.era-minimap')){
         swipe=null;return;
       }
       const t=event.touches[0];
-      swipe={id:t.identifier,x:t.clientX,y:t.clientY,axis:null};
+      const story=footer.querySelector('.timeline-scroll');
+      swipe={id:t.identifier,x:t.clientX,y:t.clientY,axis:null,
+        expanded:footer.classList.contains('is-expanded'),height:story?story.offsetHeight:0};
     };
     const onTouchMove=event=>{
       if(!swipe)return;
-      if(event.touches.length!==1){swipe=null;return;}
+      if(event.touches.length!==1){swipe=null;clearDrag();return;}
       const t=Array.from(event.touches).find(t=>t.identifier===swipe.id);
-      if(!t){swipe=null;return;}
+      if(!t){swipe=null;clearDrag();return;}
       const dx=t.clientX-swipe.x,dy=t.clientY-swipe.y;
       if(!swipe.axis&&Math.max(Math.abs(dx),Math.abs(dy))>10)
         swipe.axis=Math.abs(dy)>Math.abs(dx)*1.2?'y':'x';
-      if(swipe.axis==='y'&&event.cancelable)event.preventDefault();
+      if(swipe.axis==='y'){
+        if(event.cancelable)event.preventDefault();
+        if(swipe.height){
+          footer.classList.add('is-dragging');
+          const offset=Math.max(0,Math.min(swipe.height,(swipe.expanded?0:swipe.height)+dy));
+          footer.style.setProperty('--atlas-story-offset',offset+'px');
+        }
+      }
     };
     const onTouchEnd=event=>{
       if(!swipe)return;
@@ -556,8 +569,10 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
         setIsExpanded(dy<0);
       }
       swipe=null;
+      footer.classList.remove('is-dragging');
+      requestAnimationFrame(clearDrag);
     };
-    const onTouchCancel=()=>{swipe=null;};
+    const onTouchCancel=()=>{swipe=null;clearDrag();};
     const onGestureClick=event=>{
       if(Date.now()<suppressClickUntil){event.preventDefault();event.stopPropagation();}
     };
@@ -575,6 +590,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     }
 
     return () => {
+      clearDrag();
       footer.removeEventListener('touchstart',onTouchStart,true);
       footer.removeEventListener('touchmove',onTouchMove,true);
       footer.removeEventListener('touchend',onTouchEnd,true);
@@ -733,13 +749,17 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   return React.createElement(
     'footer',
     { className: 'wip-footer' + (isExpanded ? ' is-expanded' : '') },
+    React.createElement('div', {className:'atlas-story-viewport'},
+      React.createElement('div', {className:'atlas-story-drawer'},
     React.createElement('button', {type:'button',className:'atlas-sheet-handle','aria-expanded':isExpanded,'aria-label':isExpanded?'Collapse timeline':'Expand timeline',onClick:()=>setIsExpanded(v=>!v)},
       React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'}),
       React.createElement('span',{className:'atlas-compact-date'},playheadMoment ? new Date(playheadMoment.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}) : 'Timeline')),
 
     React.createElement(
       'div',
-      { className: 'timeline-scroll' },
+      { className: 'timeline-scroll',
+        inert: !isExpanded && document.documentElement.classList.contains('touch-ui') ? '' : undefined,
+        'aria-hidden': !isExpanded && document.documentElement.classList.contains('touch-ui') ? true : undefined },
       React.createElement(
         'div',
         { className: 'timeline-track' },
@@ -849,6 +869,8 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                 })
               ];
             }).flat()
+      )
+    )
       )
     ),
 

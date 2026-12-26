@@ -65,7 +65,7 @@ async function optimizeImage({ key, file }) {
 // the detail pyramid share the same color grade and Natural Earth boundaries.
 const atlasSourceUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x21600x10800.jpg';
 const atlasFallbackUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x5400x2700.jpg';
-const atlasDetailFolder = 'assets/atlas-detail-v3';
+const atlasDetailFolder = 'assets/atlas-detail-v4';
 const atlasDetailSize = 1024;
 async function buildAtlasTexture() {
   const root = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/';
@@ -87,25 +87,31 @@ async function buildAtlasTexture() {
   console.log('Atlas native source: '+meta.width+'x'+meta.height+' '+dayUrl);
   let night=null;
   try{night=await load(root+'earth-night.jpg');}catch(e){console.warn('Atlas night lights unavailable: '+e.message);}
+  // Keep Natural Earth administrative land borders as geographic vector lines.
   let borders=null;
-  for(const url of ['https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_countries.geojson','https://cdn.jsdelivr.net/gh/vasturiano/globe.gl@master/example/datasets/ne_110m_admin_0_countries.geojson']){
+  for(const url of [
+    'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_50m_admin_0_boundary_lines_land.geojson',
+    'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_110m_admin_0_boundary_lines_land.geojson'
+  ]){
     try{borders=JSON.parse((await load(url)).toString('utf8'));break;}catch(e){console.warn('Atlas boundary source unavailable: '+e.message);}
   }
-  const paths=[];
+  const borderLines=[];
   for(const feature of borders?.features||[]){
     const geom=feature.geometry;
-    const polys=geom?.type==='Polygon'?[geom.coordinates]:geom?.type==='MultiPolygon'?geom.coordinates:[];
-    for(const poly of polys)for(const ring of poly){
-      let d='',prev=null;
-      for(const [lon,lat] of ring){
-        // Geographic coordinates in an SVG viewBox independent of raster size.
-        const x=((lon+180)/360*4096).toFixed(3),y=((90-lat)/180*2048).toFixed(3);
-        d+=(prev===null||Math.abs(lon-prev)>180?'M':'L')+x+' '+y+' ';
-        prev=lon;
+    const lines=geom?.type==='LineString'?[geom.coordinates]:geom?.type==='MultiLineString'?geom.coordinates:[];
+    for(const line of lines){
+      let segment=[];
+      for(const [lng,lat] of line){
+        if(!Number.isFinite(lat)||!Number.isFinite(lng))continue;
+        if(segment.length&&Math.abs(lng-segment[segment.length-1][1])>180){
+          if(segment.length>1)borderLines.push(segment);segment=[];
+        }
+        segment.push([Math.round(lat*100000)/100000,Math.round(lng*100000)/100000]);
       }
-      if(d)paths.push('<path d="'+d+'"/>');
+      if(segment.length>1)borderLines.push(segment);
     }
   }
+  await writeFile(path.join(output,'assets','atlas-borders-v1.json'),JSON.stringify(borderLines));
   const lightTable=Float32Array.from({length:256},(_,n)=>Math.pow(Math.max(0,Math.min(1,(n-95)/160)),1.7)*.68);
   const renderGrade=async(w)=>{
     const h=w/2;
@@ -125,18 +131,14 @@ async function buildAtlasTexture() {
       }
       rgb[i]=Math.min(248,Math.round(rr));rgb[i+1]=Math.min(248,Math.round(gg));rgb[i+2]=Math.min(248,Math.round(bb));
     }
-    let image=sharp(rgb,{raw:{width:w,height:h,channels:3}});
-    if(paths.length){
-      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 4096 2048"><g fill="none" stroke="#c4d9da" stroke-opacity=".36" stroke-width=".95" stroke-linejoin="round">'+paths.join('')+'</g></svg>';
-      image=image.composite([{input:Buffer.from(svg)}]);
-    }
+    const image=sharp(rgb,{raw:{width:w,height:h,channels:3}});
     return image;
   };
   const folder=path.join(output,atlasDetailFolder);
   await mkdir(folder,{recursive:true});
   const manifest={available:false,source:dayUrl,sourceWidth:meta.width,sourceHeight:meta.height,tileSize:atlasDetailSize,cols:0,rows:0,credit:'NASA Earth Observatory, Blue Marble Next Generation; Natural Earth'};
   await writeFile(path.join(folder,'manifest.json'),JSON.stringify(manifest));
-  await (await renderGrade(4096)).webp({quality:89,effort:4}).toFile(path.join(output,'assets','atlas-earth-v8.webp'));
+  await (await renderGrade(4096)).webp({quality:89,effort:4}).toFile(path.join(output,'assets','atlas-earth-v9.webp'));
   console.log('Generated 4096x2048 atlas overview.');
   // Never advertise interpolated pixels as native high-resolution detail.
   const detailWidth=meta.width>=20480?20480:meta.width>=16384?16384:meta.width>=8192?8192:0;

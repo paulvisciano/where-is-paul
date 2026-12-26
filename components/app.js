@@ -8,12 +8,14 @@ window.App = () => {
   // Expose setSelectedId, handleTimelineClick, and zoomCallback globally so comic reader can update timeline selection and trigger globe transitions
   React.useEffect(() => {
     window.setSelectedId = setSelectedId;
-    window.handleTimelineClick = handleMomentSelection;
     return () => {
       delete window.setSelectedId;
-      delete window.handleTimelineClick;
     };
   }, []);
+  React.useEffect(() => {
+    window.handleTimelineClick = handleMomentSelection;
+    return () => { delete window.handleTimelineClick; };
+  }, [zoomCallback]);
   
   // Expose zoomCallback separately since it changes
   React.useEffect(() => {

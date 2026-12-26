@@ -419,18 +419,81 @@ html.touch-ui .atlas-sheet-grip {background:#d3dae5a6}
   html.touch-ui .wip-footer:not(.is-expanded) .era-band {height:7px;min-height:7px}
 }
 
-/* The scene, not the footer, dissolves into the continuous star field.
-   This keeps the compact timeline on the cosmos even when terrain fills
-   the viewport. Fade the map and its geographic markers together. */
-#globeViz {
-  --atlas-sky-fade-start:155px;
-  --atlas-sky-fade-end:80px;
+
+/* Earth and cosmos remain continuous to the viewport bottom. */
+#globeViz .scene-container,#globeViz .atlas-label-overlay{
+  -webkit-mask-image:none;mask-image:none;
 }
-#globeViz .scene-container,
-#globeViz .atlas-label-overlay {
-  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - var(--atlas-sky-fade-start)),transparent calc(100% - var(--atlas-sky-fade-end)),transparent 100%);
-  mask-image:linear-gradient(to bottom,#000 0%,#000 calc(100% - var(--atlas-sky-fade-start)),transparent calc(100% - var(--atlas-sky-fade-end)),transparent 100%);
+.atlas-imagery-credit{
+ position:absolute;left:7px;bottom:4px;z-index:5;max-width:calc(100% - 14px);
+ color:#e6edf4;font:500 8px/1.25 var(--font-sans);text-shadow:0 1px 3px #000,0 0 5px #000;
+ pointer-events:auto
 }
-@media (max-height:560px) and (orientation:landscape) {
-  #globeViz {--atlas-sky-fade-start:100px;--atlas-sky-fade-end:62px}
+.atlas-imagery-credit a{color:inherit;text-decoration:underline}
+.atlas-imagery-credit[hidden]{display:none}
+.atlas-story-viewport,.atlas-story-drawer{display:contents}
+html.touch-ui .wip-footer{
+ --atlas-story-height:calc(var(--img-h) + var(--node-h) + 30px);
+ --atlas-handle-height:34px;
+ --atlas-sheet-time:420ms;
+ --atlas-sheet-easing:cubic-bezier(.22,.75,.22,1);
+}
+/* Pre-laid-out cards slide as one composited layer, not a changing height. */
+html.touch-ui .atlas-story-viewport{
+ display:block;position:absolute;left:0;right:0;bottom:100%;
+ height:calc(var(--atlas-story-height) + var(--atlas-handle-height));
+ overflow:hidden;pointer-events:none;
+}
+html.touch-ui .atlas-story-drawer{
+ display:flex;flex-direction:column;align-items:stretch;height:100%;
+ transform:translate3d(0,var(--atlas-story-offset,var(--atlas-story-height)),0);
+ transition:transform var(--atlas-sheet-time) var(--atlas-sheet-easing);
+ will-change:transform;pointer-events:none;
+}
+html.touch-ui .wip-footer.is-expanded .atlas-story-drawer{
+ transform:translate3d(0,var(--atlas-story-offset,0px),0)
+}
+html.touch-ui .wip-footer.is-dragging .atlas-story-drawer{transition:none}
+html.touch-ui .wip-footer .atlas-sheet-handle,
+html.touch-ui .wip-footer:not(.is-expanded) .atlas-sheet-handle{
+ height:var(--atlas-handle-height);min-height:var(--atlas-handle-height);
+ box-sizing:border-box;flex:none;pointer-events:auto;
+}
+html.touch-ui .wip-footer .atlas-compact-date,
+html.touch-ui .wip-footer:not(.is-expanded) .atlas-compact-date{
+ display:block;font:500 10px/1 var(--font-mono);color:#f5d394;letter-spacing:.1em;
+ white-space:nowrap;text-shadow:0 1px 3px #000,0 0 7px #000d;
+}
+html.touch-ui .wip-footer .timeline-scroll,
+html.touch-ui .wip-footer:not(.is-expanded) .timeline-scroll{
+ box-sizing:border-box;height:var(--atlas-story-height);max-height:none;min-height:0;
+ flex:none;padding:12px 0 8px;opacity:1;overflow-x:auto;overflow-y:hidden;
+ transition:visibility 0s;visibility:visible;pointer-events:auto;
+}
+html.touch-ui .wip-footer:not(.is-expanded):not(.is-dragging) .timeline-scroll{
+ pointer-events:none;visibility:hidden;transition:visibility 0s var(--atlas-sheet-time);
+}
+html.touch-ui .wip-footer .era-minimap,
+html.touch-ui .wip-footer:not(.is-expanded) .era-minimap{
+ gap:5px;padding-bottom:max(17px,env(safe-area-inset-bottom,0px));
+}
+html.touch-ui .wip-footer .era-ticks,
+html.touch-ui .wip-footer:not(.is-expanded) .era-ticks{min-height:34px}
+html.touch-ui .wip-footer .era-band,
+html.touch-ui .wip-footer:not(.is-expanded) .era-band{
+ height:7px;min-height:0;transition:height var(--atlas-sheet-time) var(--atlas-sheet-easing);
+}
+html.touch-ui .wip-footer.is-expanded .era-band{height:66px;min-height:0}
+html.touch-ui .wip-footer.is-expanded .era-seg__label,
+html.touch-ui .wip-footer.is-expanded .era-seg__years{
+ animation:atlas-era-reveal .35s .05s both ease-out
+}
+@keyframes atlas-era-reveal{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(max-height:560px) and (orientation:landscape){
+ html.touch-ui .wip-footer.is-expanded .era-band{height:46px}
+}
+@media(prefers-reduced-motion:reduce){
+ html.touch-ui .wip-footer{--atlas-sheet-time:0ms}
+ html.touch-ui .wip-footer.is-expanded .era-seg__label,
+ html.touch-ui .wip-footer.is-expanded .era-seg__years{animation:none}
 }
