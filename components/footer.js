@@ -524,28 +524,44 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       bandDragging = false;
     };
 
-    // On touch, vertically collapse/expand the story section only. The
-    // year rail stays at the bottom and never leaves a half-visible card.
-    let swipe = null;
-    const onTouchStart = event => {
-      if (!isTouch || event.touches.length !== 1) { swipe = null; return; }
-      const t = event.touches[0];
-      swipe = { x:t.clientX, y:t.clientY, axis:null };
-    };
-    const onTouchMove = event => {
-      if (!swipe || event.touches.length !== 1) return;
-      const t = event.touches[0], dx=t.clientX-swipe.x, dy=t.clientY-swipe.y;
-      if (!swipe.axis && Math.max(Math.abs(dx),Math.abs(dy)) > 9) swipe.axis = Math.abs(dy)>Math.abs(dx)*1.15?'y':'x';
-      if (swipe.axis === 'y' && event.cancelable) event.preventDefault();
-    };
-    const onTouchEnd = event => {
-      if (swipe && swipe.axis === 'y' && event.changedTouches.length) {
-        const dy = event.changedTouches[0].clientY - swipe.y;
-        if (Math.abs(dy) >= 30) setIsExpanded(dy < 0);
+    // The timeline owns only gestures that BEGIN on its interactive surface.
+    // Preserve finger identity, cancel multi-touch and let horizontal
+    // swipes keep scrubbing instead of toggling the panel.
+    let swipe=null,suppressClickUntil=0;
+    const onTouchStart=event=>{
+      if(!isTouch||event.touches.length!==1||!event.target.closest('.atlas-sheet-handle,.timeline-scroll,.era-minimap')){
+        swipe=null;return;
       }
-      swipe = null;
+      const t=event.touches[0];
+      swipe={id:t.identifier,x:t.clientX,y:t.clientY,axis:null};
     };
-    const onTouchCancel = () => { swipe = null; };
+    const onTouchMove=event=>{
+      if(!swipe)return;
+      if(event.touches.length!==1){swipe=null;return;}
+      const t=Array.from(event.touches).find(t=>t.identifier===swipe.id);
+      if(!t){swipe=null;return;}
+      const dx=t.clientX-swipe.x,dy=t.clientY-swipe.y;
+      if(!swipe.axis&&Math.max(Math.abs(dx),Math.abs(dy))>10)
+        swipe.axis=Math.abs(dy)>Math.abs(dx)*1.2?'y':'x';
+      if(swipe.axis==='y'&&event.cancelable)event.preventDefault();
+    };
+    const onTouchEnd=event=>{
+      if(!swipe)return;
+      const t=Array.from(event.changedTouches).find(t=>t.identifier===swipe.id);
+      if(!t)return;
+      const dx=t.clientX-swipe.x,dy=t.clientY-swipe.y;
+      if(swipe.axis==='y'&&Math.abs(dy)>=30&&Math.abs(dy)>Math.abs(dx)*1.2){
+        if(event.cancelable)event.preventDefault();
+        suppressClickUntil=Date.now()+350;
+        setIsExpanded(dy<0);
+      }
+      swipe=null;
+    };
+    const onTouchCancel=()=>{swipe=null;};
+    const onGestureClick=event=>{
+      if(Date.now()<suppressClickUntil){event.preventDefault();event.stopPropagation();}
+    };
+    footer.addEventListener('click',onGestureClick,true);
     footer.addEventListener('touchstart',onTouchStart,{capture:true,passive:true});
     footer.addEventListener('touchmove',onTouchMove,{capture:true,passive:false});
     footer.addEventListener('touchend',onTouchEnd,true);
@@ -563,6 +579,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       footer.removeEventListener('touchmove',onTouchMove,true);
       footer.removeEventListener('touchend',onTouchEnd,true);
       footer.removeEventListener('touchcancel',onTouchCancel,true);
+      footer.removeEventListener('click',onGestureClick,true);
       if (bandWrap) {
         bandWrap.removeEventListener('pointerdown', onBandPointerDown);
         bandWrap.removeEventListener('pointermove', onBandPointerMove);

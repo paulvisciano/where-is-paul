@@ -362,3 +362,12 @@ html.touch-ui .wip-footer:not(.is-expanded) .era-ticks{min-height:34px}
  html.touch-ui .wip-footer.is-expanded .era-seg{padding:14px 8px 5px}
 }
 @media(prefers-reduced-motion:reduce){html.touch-ui .timeline-scroll{transition:none!important}}
+
+
+/* Gesture ownership: only the timeline chrome intercepts vertical swipes. */
+html.touch-ui .atlas-sheet-handle{touch-action:none}
+html.touch-ui .timeline-scroll,
+html.touch-ui .era-ticks,
+html.touch-ui .era-band,
+html.touch-ui .era-band-wrap{touch-action:pan-x}
+html.touch-ui #globeViz{touch-action:none}

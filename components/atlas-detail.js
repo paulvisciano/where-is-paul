@@ -5,8 +5,9 @@
   const geoDot=(lat,lng,pov)=>Math.sin(lat*rad)*Math.sin(pov.lat*rad)+Math.cos(lat*rad)*Math.cos(pov.lat*rad)*Math.cos((lng-pov.lng)*rad);
   window.atlasGeoDot=geoDot;
 
+  const detailEnter=1.45,detailExit=1.58;
   window.atlasVisibleDetailTiles=(manifest,pov,project,width,height,limit=12)=>{
-    if(!manifest?.available||!pov||pov.altitude>1.08||width<=0||height<=0)return [];
+    if(!manifest?.available||!pov||pov.altitude>detailExit||width<=0||height<=0)return [];
     const stepX=360/manifest.cols,stepY=180/manifest.rows;
     const horizon=Math.acos(1/(1+Math.max(.01,pov.altitude)));
     const margin=Math.hypot(stepX,stepY)*rad*.65;
@@ -16,19 +17,25 @@
       const lat=90-(row+.5)*stepY,lng=-180+(col+.5)*stepX;
       const dot=geoDot(lat,lng,pov);
       if(dot<threshold)continue;
-      const samples=[[lat,lng],[lat-stepY/2,lng-stepX/2],[lat+stepY/2,lng-stepX/2],[lat-stepY/2,lng+stepX/2],[lat+stepY/2,lng+stepX/2]];
+      // Include edge midpoints and the center so partially visible tiles
+      // are not rejected simply because their corners fall outside the view.
+      const samples=[-1,0,1].flatMap(dy=>[-1,0,1].map(dx=>[lat+dy*stepY/2,lng+dx*stepX/2]));
       const projected=samples.filter(([a,b])=>geoDot(a,b,pov)>Math.cos(horizon)-.04).map(([a,b])=>project(a,b,.001)).filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y));
       if(!projected.length)continue;
       const minX=Math.min(...projected.map(p=>p.x)),maxX=Math.max(...projected.map(p=>p.x)),minY=Math.min(...projected.map(p=>p.y)),maxY=Math.max(...projected.map(p=>p.y));
       if(maxX<-32||minX>width+32||maxY<-32||minY>height+32)continue;
-      candidates.push({id:col+'-'+row,col,row,lat,lng,width:stepX,height:stepY,dot});
+      const coverage=Math.max(0,Math.min(maxX,width)-Math.max(minX,0))*Math.max(0,Math.min(maxY,height)-Math.max(minY,0));
+      candidates.push({id:col+'-'+row,col,row,lat,lng,width:stepX,height:stepY,dot,coverage});
     }
-    return candidates.sort((a,b)=>b.dot-a.dot||a.row-b.row||a.col-b.col).slice(0,limit);
+    // Prioritize the visible viewport, including corners, before prefetching
+    // tiles outside the screen.
+    return candidates.sort((a,b)=>b.coverage-a.coverage||b.dot-a.dot||a.row-b.row||a.col-b.col).slice(0,limit);
   };
 
-  window.atlasRenderRatio=(width,height,dpr,mobile,moving=false)=>{
-    const cap=mobile?(moving?1.15:1.65):2;
-    const budget=mobile?(moving?550000:1050000):3000000;
+  window.atlasRenderRatio=(width,height,dpr,mobile,moving=false,altitude=Infinity,memory=4)=>{
+    const near=altitude<=detailExit,low=memory<=2;
+    const cap=mobile?(near?(moving?(low?1.4:1.85):(low?1.85:2.5)):(moving?1.25:1.8)):2.5;
+    const budget=mobile?(near?(moving?(low?650000:1350000):(low?1100000:2300000)):(moving?650000:1200000)):4000000;
     return Math.max(.75,Math.min(dpr||1,cap,Math.sqrt(budget/Math.max(1,width*height))));
   };
 
@@ -36,12 +43,13 @@
     if(!g||typeof g.tilesData!=='function'||!viz)return null;
     const mobile=document.documentElement.classList.contains('touch-ui');
     const memory=navigator.deviceMemory||4;
-    const cap=mobile?(memory<=2?6:12):20;
-    const concurrency=mobile?2:3;
+    const cap=mobile?(memory<=2?8:16):24;
+    const concurrency=mobile?3:4;
     const base=window.withBase?window.withBase('/assets/atlas-detail-v1/'):'/assets/atlas-detail-v1/';
     // withBase strips trailing slashes on some routes.
     const root=base.replace(/\/$/,'')+'/';
-    let manifest=null,disposed=false,timer=null,frame=null,latest=null;
+    let manifest=null,disposed=false,timer=null,frame=null,latest=null,enabled=false;
+    let lastUpdate=0;
     const active=new Map(),pending=new Set(),failed=new Set();
     let wanted=new Map(),retired=[];
     const loader=new THREE.TextureLoader();
@@ -81,7 +89,9 @@
     }
     function update(){
       timer=null;if(disposed||!manifest||!latest)return;
-      const tiles=window.atlasVisibleDetailTiles(manifest,latest,(a,b,c)=>g.getScreenCoords(a,b,c),viz.clientWidth,viz.clientHeight,cap);
+      lastUpdate=performance.now();
+      enabled=latest.altitude<=(enabled?detailExit:detailEnter);
+      const tiles=enabled?window.atlasVisibleDetailTiles(manifest,latest,(a,b,c)=>g.getScreenCoords(a,b,c),viz.clientWidth,viz.clientHeight,cap):[];
       wanted=new Map(tiles.map(t=>[t.id,t]));
       let changed=false;
       for(const [id,tile] of active)if(!wanted.has(id)){active.delete(id);retired.push(tile);changed=true;}
@@ -90,11 +100,16 @@
     }
     function schedule(pov){
       if(disposed||!pov)return;
-      // Auto-rotation at overview must not continuously reset a timer.
-      if(latest&&latest.altitude>1.08&&pov.altitude>1.08&&!active.size&&!pending.size){latest={...pov};return;}
       latest={...pov};
-      if(timer!==null)clearTimeout(timer);
-      timer=setTimeout(update,180);
+      if(!manifest)return;
+      if(pov.altitude>detailExit&&!enabled&&!active.size&&!pending.size)return;
+      // Leading/trailing throttle: start requesting visible detail as soon
+      // as zoom enters the region, and keep updating during camera motion.
+      // A timer is never reset by successive camera events.
+      const delay=Math.max(0,110-(performance.now()-lastUpdate));
+      if(timer!==null)return;
+      if(delay===0)update();
+      else timer=setTimeout(update,delay);
     }
     fetch(root+'manifest.json').then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(data=>{
       if(disposed||!data.available||!Number.isInteger(data.cols)||!Number.isInteger(data.rows)||data.cols!==data.rows*2)return;
