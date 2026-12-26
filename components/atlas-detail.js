@@ -47,7 +47,7 @@
     const memory=navigator.deviceMemory||4;
     const cap=mobile?(memory<=2?8:16):24;
     const concurrency=mobile?3:4;
-    const base=window.withBase?window.withBase('/assets/atlas-detail-v2/'):'/assets/atlas-detail-v2/';
+    const base=window.withBase?window.withBase('/assets/atlas-detail-v3/'):'/assets/atlas-detail-v3/';
     // withBase strips trailing slashes on some routes.
     const root=base.replace(/\/$/,'')+'/';
     let manifest=null,disposed=false,timer=null,frame=null,latest=null,enabled=false;

@@ -215,6 +215,31 @@ window.selectAtlasCountryLabels = (candidates,pov,project,width,height,tier,rese
   return visible;
 };
 
+// Count unique recorded calendar days, not photos or overlapping comic entries.
+window.atlasStayDays = posts => {
+  const dayMs = 86400000;
+  const intervals = (posts || []).flatMap(post => {
+    const duration = Number(post.stayDuration);
+    const start = Math.floor(new Date(post.date).getTime() / dayMs);
+    if (!Number.isFinite(start) || !Number.isFinite(duration) || duration <= 0) return [];
+    return [[start, start + Math.max(1, Math.round(duration))]];
+  }).sort((a,b) => a[0] - b[0]);
+  let total = 0, start = null, end = null;
+  for (const [a,b] of intervals) {
+    if (start === null) { start = a; end = b; }
+    else if (a <= end) end = Math.max(end,b);
+    else { total += end-start; start = a; end = b; }
+  }
+  return total + (start === null ? 0 : end-start);
+};
+window.atlasCompactStay = days => {
+  if (!days) return '';
+  if (days < 30) return days + ' d';
+  const unit = days >= 365 ? 365 : 30;
+  const rounded = Math.round(days / unit * 10) / 10;
+  return rounded + (unit === 365 ? ' yr' : ' mo');
+};
+
 window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
   const groups = new Map();
   (posts || []).forEach(function(post) {
@@ -267,6 +292,7 @@ window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
         ? new Set(sorted.map(p => p.location.name)).size + ' nearby places'
         : chosen.location.name || '',
       count: sorted.length,
+      stayDays: window.atlasStayDays(sorted),
       ids: sorted.map(function(p) { return p.id; }),
       moments: sorted.map(function(p) {
         return {
@@ -287,8 +313,16 @@ window.createGlobePhotoPin = (d) => {
   el.className = 'globe-photo-pin' + (d.selected ? ' is-selected' : '');
   el.dataset.id = d.id || '';
   el.dataset.ids = (d.ids || []).join(',');
-  el.setAttribute('aria-label', [d.locationName, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean).join(', '));
-  el.title = [d.locationName, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean).join(' · ');
+  const stay = window.atlasCompactStay(d.stayDays);
+  const exactStay = d.stayDays ? d.stayDays + (d.stayDays === 1 ? ' recorded day' : ' recorded days') : '';
+  const description = [d.locationName, exactStay, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean);
+  el.setAttribute('aria-label', description.join(', '));
+  el.title = description.join(' · ');
+  if (d.stayDays) {
+    const strength = Math.min(1, Math.log1p(d.stayDays) / Math.log1p(365));
+    el.style.setProperty('--atlas-stay-glow', (0.13 + strength * 0.36).toFixed(3));
+    el.style.setProperty('--atlas-stay-ring', (1 + strength * 1.8).toFixed(2) + 'px');
+  }
   // CSS2DRenderer already centers the outer element at the projected
   // geographic coordinate. A zero-size outer anchor makes the tail tip
   // (not the photo center) the geographic reference. The face is the hit area.
@@ -307,11 +341,19 @@ window.createGlobePhotoPin = (d) => {
   tail.className = 'atlas-pin-tail';
   tail.setAttribute('aria-hidden','true');
   face.appendChild(tail);
-  if (d.count > 1) {
+  if (stay) {
     const badge = document.createElement('span');
-    badge.className = 'globe-photo-pin-count';
-    badge.textContent = String(d.count);
+    badge.className = 'atlas-pin-duration';
+    badge.textContent = stay;
+    badge.setAttribute('aria-hidden','true');
     face.appendChild(badge);
+  }
+  if (d.count > 1) {
+    const count = document.createElement('span');
+    count.className = 'globe-photo-pin-count';
+    count.textContent = '×' + d.count;
+    count.setAttribute('aria-hidden','true');
+    face.appendChild(count);
   }
   el.appendChild(face);
   el.addEventListener('pointerdown', function(e) { e.stopPropagation(); });
@@ -847,9 +889,14 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const candidates=tier>=5?[...cityCandidates,...state.candidates]:[...state.candidates,...cityCandidates];
     const project=(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt);
     const mobile=document.documentElement.classList.contains('touch-ui');
-    const half=mobile?30:25,head=mobile?77:65;
+    const half=mobile?39:34,head=mobile?83:71;
     const horizon=1/(1+Math.max(.01,pov.altitude));
     const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:268}]:[];
+    const footer = document.querySelector('.wip-footer');
+    if (footer) {
+      const top = footer.getBoundingClientRect().top - viz.getBoundingClientRect().top;
+      if (top > 0 && top < viz.clientHeight) reserved.push({left:0,right:viz.clientWidth,top,bottom:viz.clientHeight});
+    }
     // Exclude the actual projected footprint of every visible photo pin.
     for(const pin of pinLodRef.current.pins){
       if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015)continue;
@@ -924,7 +971,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         rendererConfig: { antialias: true, alpha: true, powerPreference: 'high-performance' }
       })
         .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg')
-        .backgroundImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/night-sky.png')
+        .backgroundColor('rgba(0,0,0,0)')
         .pointOfView({ lat: 0, lng: 0, altitude: document.documentElement.classList.contains('touch-ui') ? 2.8 : 2.2 }, 0)
         .hexBinPointsData([])
         .hexBinPointLat('lat')
@@ -975,7 +1022,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // The authored texture already contains lighting. Use an unlit
       // material so the renderer cannot double-light it or clip highlights.
       // Keep the original night Earth visible if the local asset fails.
-      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v7.webp') : '/assets/atlas-earth-v7.webp';
+      const atlasTextureUrl = window.withBase ? window.withBase('/assets/atlas-earth-v8.webp') : '/assets/atlas-earth-v8.webp';
       let atlasSurface = null;
       let atlasDisposed = false;
       let qualityTimer=null,qualityControls=null,qualityMoving=false,qualityNear=null;
@@ -1016,8 +1063,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         window.dispatchEvent(new Event('wip-globe-ready'));
       };
       new THREE.TextureLoader().load(atlasTextureUrl,useAtlasTexture,undefined,() => {});
-      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#459bd0');
-      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.075);
+      if (typeof atlasGlobe.atmosphereColor === 'function') atlasGlobe.atmosphereColor('#68b5ee');
+      if (typeof atlasGlobe.atmosphereAltitude === 'function') atlasGlobe.atmosphereAltitude(0.06);
       if(viz&&typeof atlasGlobe.getScreenCoords==='function'){
         // Reuse a fixed DOM pool, rather than generating new WebGL text
         // geometry/materials whenever the camera crosses a country boundary.

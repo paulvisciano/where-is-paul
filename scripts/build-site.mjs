@@ -65,7 +65,7 @@ async function optimizeImage({ key, file }) {
 // the detail pyramid share the same color grade and Natural Earth boundaries.
 const atlasSourceUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x21600x10800.jpg';
 const atlasFallbackUrl = 'https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/january/world.topo.bathy.200401.3x5400x2700.jpg';
-const atlasDetailFolder = 'assets/atlas-detail-v2';
+const atlasDetailFolder = 'assets/atlas-detail-v3';
 const atlasDetailSize = 1024;
 async function buildAtlasTexture() {
   const root = 'https://cdn.jsdelivr.net/npm/three-globe/example/img/';
@@ -114,19 +114,20 @@ async function buildAtlasTexture() {
     const rgb=Buffer.allocUnsafe(w*h*3);
     for(let i=0;i<rgb.length;i+=3){
       const r=dayPixels[i],g=dayPixels[i+1],b=dayPixels[i+2],ocean=b>g*1.10&&b>r*1.13,lum=.2126*r+.7152*g+.0722*b;
-      let rr=ocean?12+r*.34:24+r*.57+lum*.035;
-      let gg=ocean?30+g*.53:29+g*.62+lum*.035;
-      let bb=ocean?55+b*.65:32+b*.56+lum*.025;
+      // Preserve natural daylight detail and deep water; use the same grade at all LODs.
+      let rr=ocean?4+r*.70:10+r*.88+lum*.025;
+      let gg=ocean?12+g*.79:12+g*.90+lum*.025;
+      let bb=ocean?24+b*.88:14+b*.88+lum*.025;
       if(nightPixels){
         const nr=nightPixels[i],ng=nightPixels[i+1],nb=nightPixels[i+2],mn=Math.min(nr,ng);
-        const light=lightTable[mn]*Math.max(0,Math.min(1,(mn-nb*.45)/80));
+        const light=lightTable[mn]*Math.max(0,Math.min(1,(mn-nb*.45)/80))*.27*(1-lum/255);
         rr+=(246-rr)*light;gg+=(214-gg)*light;bb+=(153-bb)*light;
       }
-      rgb[i]=Math.min(228,Math.round(rr));rgb[i+1]=Math.min(220,Math.round(gg));rgb[i+2]=Math.min(220,Math.round(bb));
+      rgb[i]=Math.min(248,Math.round(rr));rgb[i+1]=Math.min(248,Math.round(gg));rgb[i+2]=Math.min(248,Math.round(bb));
     }
     let image=sharp(rgb,{raw:{width:w,height:h,channels:3}});
     if(paths.length){
-      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 4096 2048"><g fill="none" stroke="#c4d9da" stroke-opacity=".34" stroke-width="1.15" stroke-linejoin="round">'+paths.join('')+'</g></svg>';
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 4096 2048"><g fill="none" stroke="#c4d9da" stroke-opacity=".36" stroke-width=".95" stroke-linejoin="round">'+paths.join('')+'</g></svg>';
       image=image.composite([{input:Buffer.from(svg)}]);
     }
     return image;
@@ -135,7 +136,7 @@ async function buildAtlasTexture() {
   await mkdir(folder,{recursive:true});
   const manifest={available:false,source:dayUrl,sourceWidth:meta.width,sourceHeight:meta.height,tileSize:atlasDetailSize,cols:0,rows:0,credit:'NASA Earth Observatory, Blue Marble Next Generation; Natural Earth'};
   await writeFile(path.join(folder,'manifest.json'),JSON.stringify(manifest));
-  await (await renderGrade(4096)).webp({quality:89,effort:4}).toFile(path.join(output,'assets','atlas-earth-v7.webp'));
+  await (await renderGrade(4096)).webp({quality:89,effort:4}).toFile(path.join(output,'assets','atlas-earth-v8.webp'));
   console.log('Generated 4096x2048 atlas overview.');
   // Never advertise interpolated pixels as native high-resolution detail.
   const detailWidth=meta.width>=20480?20480:meta.width>=16384?16384:meta.width>=8192?8192:0;

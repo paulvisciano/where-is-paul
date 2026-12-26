@@ -363,3 +363,58 @@ html.touch-ui #globeViz{touch-action:none}
 .atlas-brand h1{font-size:clamp(25px,3vw,36px);letter-spacing:-.045em;white-space:nowrap;text-shadow:0 1px 5px #000d,0 2px 14px #0009}
 @media(max-width:640px){.atlas-brand h1{font-size:clamp(21px,6.2vw,29px)}}
 @media(max-width:340px){.atlas-brand h1{font-size:21px}}
+
+/* Immersive atlas: one edge-to-edge scene, including the timeline. */
+#globeViz,
+html.touch-ui #globeViz {
+  top:0;left:0;right:0;width:100%;height:100vh;height:100dvh;
+  background:#030711 url('../assets/atlas-cosmos-v1.svg') center center / cover no-repeat;
+}
+html.touch-ui #globeViz::after { content:none;display:none }
+.wip-footer,html.touch-ui .wip-footer,
+html.touch-ui .wip-footer.is-expanded,.era-minimap {
+  background:transparent;box-shadow:none;
+}
+.era-tick,.era-playhead__year,.atlas-compact-date {
+  text-shadow:0 1px 3px #000,0 0 7px #000d;
+}
+html.touch-ui .wip-footer:not(.is-expanded) .atlas-compact-date {
+  color:#f5d394;letter-spacing:.1em;
+}
+html.touch-ui .era-tick {color:#d0d8e2}
+html.touch-ui .era-tick.is-current {color:#f8cc7d}
+html.touch-ui .atlas-sheet-grip {background:#d3dae5a6}
+.atlas-globe-tools,.atlas-header-actions .search-toggle,
+.atlas-header-actions .filter-toggle.filter-toggle--icon {
+  background:#07111bc9;border-color:#cedbe344;
+}
+/* The gold chip is recorded time; the smaller upper counter is moment count. */
+.globe-photo-pin .globe-photo-pin-inner {
+  border-color:#f2bf65;
+  box-shadow:0 0 0 1px #2b1b0b,0 3px 9px #000a,
+    0 0 0 var(--atlas-stay-ring,1px) rgba(255,196,91,var(--atlas-stay-glow,.15)),
+    0 0 12px rgba(255,184,69,var(--atlas-stay-glow,.15));
+}
+.atlas-pin-duration {
+  position:absolute;z-index:4;right:-7px;bottom:calc(var(--atlas-pin-tail-size) - 1px);
+  min-width:22px;height:19px;padding:0 5px;box-sizing:border-box;
+  display:flex;align-items:center;justify-content:center;white-space:nowrap;
+  border-radius:999px;border:1px solid #ffdf9a;
+  background:linear-gradient(155deg,#ffe1a1,#eeb65b);color:#201508;
+  font:700 10px/1 var(--font-sans);font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 6px #000a;pointer-events:none;
+}
+.globe-photo-pin .globe-photo-pin-count {
+  top:-3px;left:-3px;right:auto;bottom:auto;height:15px;min-width:15px;
+  padding:0 3px;box-sizing:border-box;border:1px solid #f4c67d80;
+  background:#08121ee8;color:#ffe0a3;font:650 9px/13px var(--font-sans);
+  box-shadow:0 2px 5px #0008;pointer-events:none;
+}
+.globe-photo-pin.is-selected .globe-photo-pin-inner,
+.globe-photo-pin:focus-visible .globe-photo-pin-inner {
+  border-color:#fff0bd;box-shadow:0 0 0 2px #ffe1a077,0 0 16px #f4b856b0,0 4px 14px #000a;
+}
+.touch-ui .atlas-pin-duration {height:20px;font-size:11px;padding-inline:6px}
+@media (max-width:640px) and (orientation:portrait) {
+  html.touch-ui .wip-footer:not(.is-expanded) .era-band {height:7px;min-height:7px}
+}
