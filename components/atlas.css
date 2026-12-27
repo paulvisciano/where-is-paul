@@ -600,3 +600,6 @@ html.touch-ui .wip-footer .timeline-scroll{scroll-snap-type:x proximity;overscro
 @media(prefers-reduced-motion:reduce){
  .atlas-timeline-backdrop{transition:none}
 }
+
+/* Preserve the satellite provider credit below the compact rail. */
+html.touch-ui .atlas-timeline-backdrop{bottom:15px}

@@ -311,10 +311,14 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     };
     const onResize=()=>{measure();kick();};
     measure();update();
+    const eraRows=Array.from(document.querySelectorAll('.atlas-era-preview,.era-ticks'));
+    const onEraScroll=()=>holdTimelineMotion(200);
     container.addEventListener('scroll',onScroll,{passive:true});
+    for(const row of eraRows)row.addEventListener('scroll',onEraScroll,{passive:true});
     window.addEventListener('resize',onResize);
     return ()=>{
       container.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onResize);
+      for(const row of eraRows)row.removeEventListener('scroll',onEraScroll);
       if(raf!==null)cancelAnimationFrame(raf);if(settle!==null)clearTimeout(settle);
     };
   }, [filteredMoments,years,holdTimelineMotion]);
@@ -507,7 +511,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       footer.style.removeProperty('--atlas-story-offset');
     };
     const onTouchStart=event=>{
-      if(!isTouch||event.touches.length!==1||!event.target.closest('.atlas-sheet-handle,.timeline-scroll,.era-minimap')){
+      if(!isTouch||event.touches.length!==1||!event.target.closest('.atlas-sheet-handle,.timeline-scroll,.era-minimap,.atlas-era-preview')){
         swipe=null;return;
       }
       const t=event.touches[0];
