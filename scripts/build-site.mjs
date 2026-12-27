@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import sharp from 'sharp';
 
 const output = 'dist';
@@ -191,8 +192,47 @@ await Promise.all(Array.from({ length: 8 }, async () => {
 
 const optimized = results.filter(Boolean);
 const images = Object.fromEntries(optimized.map(({ key, destination }) => [key, destination]));
+async function buildTimelineCards(optimizedImages) {
+  const context={window:{}};
+  runInNewContext(await readFile('moments/moments.js','utf8'),context,{timeout:1000});
+  const moments=context.window.momentsInTime||[];
+  const normalize=value=>String(value||'').replace(/^attachment:\/\//,'');
+  const remotePrefix='https://pub-9466bb5132e74aeba333004ad0c21f21.r2.dev/';
+  async function readImage(source){
+    const key=normalize(source);
+    if(optimizedImages[key])return path.join(output,optimizedImages[key]);
+    if(key.startsWith(remotePrefix)){
+      const response=await fetch(key,{signal:AbortSignal.timeout(12000)});
+      if(!response.ok)throw Error('HTTP '+response.status);
+      return Buffer.from(await response.arrayBuffer());
+    }
+    if(/^\/(moments|characters|assets)\//.test(key))return path.join(output,key.slice(1));
+    throw Error('Unsupported cover path');
+  }
+  const cards=Object.create(null);let cursor=0;
+  await Promise.all(Array.from({length:6},async()=>{
+    while(cursor<moments.length){
+      const moment=moments[cursor++];
+      const cover=moment.cover||((moment.fullLink&&moment.fullLink!=='#')?moment.fullLink.replace(/\/$/,'')+'/cover.webp':'');
+      const candidates=moment.isComic?[cover.replace(/cover\.webp$/,'cover-thumb.webp'),cover,moment.image]:[moment.image];
+      for(const source of [...new Set(candidates.filter(Boolean))]){
+        try{
+          const input=await readImage(source);
+          const webp=await sharp(input).autoOrient().resize({width:640,height:1000,fit:'cover',position:'centre',withoutEnlargement:true}).webp({quality:84,effort:3}).toBuffer();
+          const hash=createHash('sha256').update(webp).digest('hex').slice(0,24);
+          const destination='/'+imageDirectory+'/card-'+hash+'.webp';
+          await writeFile(path.join(output,destination),webp);
+          cards[moment.id]=destination;break;
+        }catch(error){/* Keep existing image URLs as a resilient fallback. */}
+      }
+    }
+  }));
+  console.log('Generated '+Object.keys(cards).length+' of '+moments.length+' lightweight timeline cover images.');
+  return cards;
+}
+const timelineCards=await buildTimelineCards(images).catch(error=>{console.warn('Timeline cover fallback: '+error.message);return {};});
 const scriptPath = path.join(output, 'lib/basePath.js');
-const script = `window.optimizedImages = ${JSON.stringify(images)};\n${await readFile(scriptPath, 'utf8')}`;
+const script = `window.optimizedImages = ${JSON.stringify(images)};\nwindow.timelineCardImages = ${JSON.stringify(timelineCards)};\n${await readFile(scriptPath, 'utf8')}`;
 const version = createHash('sha256').update(script).digest('hex').slice(0, 12);
 await writeFile(scriptPath, script);
 

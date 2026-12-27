@@ -746,11 +746,11 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
     const handleTouchCancel=()=>{tap=null;lastTap=null;touchStartX.current=null;touchStartY.current=null;};
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('touchstart', handleTouchStart, { passive: false });
-    document.addEventListener('touchmove', handleTouchMove, { passive: false });
-    document.addEventListener('touchend', handleTouchEnd);
-    document.addEventListener('touchcancel', handleTouchCancel);
     const globeContainer = document.getElementById('globeViz');
+    globeContainer?.addEventListener('touchstart', handleTouchStart, { passive: true });
+    globeContainer?.addEventListener('touchmove', handleTouchMove, { passive: true });
+    globeContainer?.addEventListener('touchend', handleTouchEnd, { passive: false });
+    globeContainer?.addEventListener('touchcancel', handleTouchCancel, { passive: true });
     // Temporarily disable double-click to prevent errors
     // if (globeContainer) {
     //   globeContainer.addEventListener('dblclick', handleDoubleZoom, { passive: false });
@@ -758,10 +758,10 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
 
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleTouchStart);
-      document.removeEventListener('touchmove', handleTouchMove);
-      document.removeEventListener('touchend', handleTouchEnd);
-      document.removeEventListener('touchcancel', handleTouchCancel);
+      globeContainer?.removeEventListener('touchstart', handleTouchStart);
+      globeContainer?.removeEventListener('touchmove', handleTouchMove);
+      globeContainer?.removeEventListener('touchend', handleTouchEnd);
+      globeContainer?.removeEventListener('touchcancel', handleTouchCancel);
       // Temporarily disabled double-click
       // if (globeContainer) {
       //   globeContainer.removeEventListener('dblclick', handleDoubleZoom);
@@ -805,7 +805,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         globe.pointOfView(target,duration);
         timelineFlightTimer.current=setTimeout(()=>{
           timelineFlightTimer.current=null;isZooming.current=false;
-          if(timelineBusyRef.current)window.dispatchEvent(new Event('wip-timeline-motion-start'));
+          window.atlasPauseTimelineGlobe?.();
         },duration+60);
       }catch(error){isZooming.current=false;}
     });
@@ -941,25 +941,44 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       const viz=document.getElementById('globeViz');
       let timelinePaused=false;
       const resumeTimelineGlobe=()=>{
-        if(timelinePaused){timelinePaused=false;atlasGlobe.resumeAnimation?.();}
+        if(timelinePaused){
+          timelinePaused=false;
+          atlasDetailRef.current?.setSuspended?.(false);
+          atlasGlobe.resumeAnimation?.();
+        }
       };
-      const onTimelineMotionStart=()=>{
-        timelineBusyRef.current=true;
+      const pauseTimelineGlobe=()=>{
+        if(!document.documentElement.classList.contains('touch-ui')||(!timelineOpenRef.current&&!timelineBusyRef.current))return;
         atlasGlobe.controls().autoRotate=false;
         if(!timelinePaused&&!qualityMoving&&!isZooming.current&&window.__wipGlobeReady&&typeof atlasGlobe.pauseAnimation==='function'){
           atlasGlobe.pauseAnimation();timelinePaused=true;
+          atlasDetailRef.current?.setSuspended?.(true);
         }
+      };
+      const onTimelineMotionStart=()=>{
+        timelineBusyRef.current=true;
+        pauseTimelineGlobe();
       };
       const onTimelineMotionEnd=()=>{
         timelineBusyRef.current=false;
-        resumeTimelineGlobe();
-        onZoomHandler();
+        if(timelineOpenRef.current)pauseTimelineGlobe();
+        else {resumeTimelineGlobe();onZoomHandler();}
       };
       const onTimelineExpanded=event=>{
         timelineOpenRef.current=!!event.detail;
-        if(timelineOpenRef.current)atlasGlobe.controls().autoRotate=false;
-        else if(!timelineBusyRef.current)onZoomHandler();
+        if(timelineOpenRef.current)pauseTimelineGlobe();
+        else if(!timelineBusyRef.current){resumeTimelineGlobe();onZoomHandler();}
       };
+      // Allow two frames for the first ready Earth texture before freezing
+      // an initially expanded timeline; the map remains live when collapsed.
+      let readyPauseFrame=null;
+      const onReadyForTimeline=()=>{
+        if(readyPauseFrame!==null)cancelAnimationFrame(readyPauseFrame);
+        readyPauseFrame=requestAnimationFrame(()=>{
+          readyPauseFrame=requestAnimationFrame(()=>{readyPauseFrame=null;pauseTimelineGlobe();});
+        });
+      };
+      window.addEventListener('wip-globe-ready',onReadyForTimeline);
       const onMapInput=event=>{
         if(event.target?.closest?.('#globeViz,.atlas-globe-tools'))resumeTimelineGlobe();
       };
@@ -972,6 +991,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       // A selected timeline moment must be allowed to fly even if momentum
       // scrolling has temporarily suspended the globe's render loop.
       window.atlasResumeTimelineGlobe=resumeTimelineGlobe;
+      window.atlasPauseTimelineGlobe=pauseTimelineGlobe;
+      if(window.__wipGlobeReady)onReadyForTimeline();
       const updateQuality=moving=>{
         if(atlasDisposed||!viz||!window.atlasRenderRatio)return;
         const renderer=atlasGlobe.renderer();
@@ -983,7 +1004,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         if(!renderer.getPixelRatio||Math.abs(renderer.getPixelRatio()-ratio)>.04)renderer.setPixelRatio(ratio);
       };
       const qualityStart=()=>{resumeTimelineGlobe();if(qualityTimer!==null){clearTimeout(qualityTimer);qualityTimer=null;}qualityMoving=true;updateQuality(true);};
-      const qualityEnd=()=>{if(qualityTimer!==null)clearTimeout(qualityTimer);qualityTimer=setTimeout(()=>{qualityTimer=null;qualityMoving=false;updateQuality(false);},180);};
+      const qualityEnd=()=>{if(qualityTimer!==null)clearTimeout(qualityTimer);qualityTimer=setTimeout(()=>{qualityTimer=null;qualityMoving=false;if(!timelinePaused)updateQuality(false);pauseTimelineGlobe();},180);};
       atlasQualityRef.current={onZoom:altitude=>{if((altitude<=1.58)!==qualityNear)updateQuality(qualityMoving);}};
       const useAtlasTexture = (texture) => {
         if (atlasDisposed || globeInstance.current !== atlasGlobe) { texture.dispose(); return; }
@@ -1106,6 +1127,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         atlasDisposed = true;
         resumeTimelineGlobe();
         delete window.atlasResumeTimelineGlobe;
+        delete window.atlasPauseTimelineGlobe;
+        window.removeEventListener('wip-globe-ready',onReadyForTimeline);
+        if(readyPauseFrame!==null)cancelAnimationFrame(readyPauseFrame);
         window.removeEventListener('wip-timeline-motion-start',onTimelineMotionStart);
         window.removeEventListener('wip-timeline-motion-end',onTimelineMotionEnd);
         window.removeEventListener('wip-timeline-expanded',onTimelineExpanded);

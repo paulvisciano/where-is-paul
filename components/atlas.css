@@ -603,3 +603,93 @@ html.touch-ui .wip-footer .timeline-scroll{scroll-snap-type:x proximity;overscro
 
 /* Preserve the satellite provider credit below the compact rail. */
 html.touch-ui .atlas-timeline-backdrop{bottom:15px}
+
+/* Portrait memory covers and a compositor-native horizontal timeline. */
+.atlas-globe-tools{z-index:9999}
+html.touch-ui:has(.wip-footer.is-expanded) .filter-topbar{z-index:9998}
+html.touch-ui .atlas-timeline-backdrop.is-expanded{pointer-events:auto}
+html.touch-ui:has(.wip-footer.is-expanded) .atlas-globe-tools,
+html.touch-ui:has(.wip-footer.is-expanded) .atlas-globe-tools button,
+html.touch-ui:has(.wip-footer.is-expanded) .filter-topbar,
+html.touch-ui:has(.wip-footer.is-expanded) .filter-topbar>*{pointer-events:none}
+html.touch-ui .wip-footer{
+ --node-h:38px;--rail-row:16px;
+ --atlas-story-height:calc(var(--img-h) + var(--node-h) + 24px);
+}
+@media(max-width:640px) and (orientation:portrait){
+ html.touch-ui{
+  --entry-w:clamp(178px,57vw,300px);
+  --img-h:clamp(218px,52dvh,465px);
+  --entry-w-comic:var(--entry-w);--img-h-comic:var(--img-h);
+  --entry-gap:18px;
+ }
+}
+@media(max-width:640px) and (max-height:590px) and (orientation:portrait){
+ html.touch-ui{--img-h:clamp(185px,calc(100dvh - 230px),330px)}
+ html.touch-ui .wip-footer{--atlas-era-preview-height:62px;--atlas-handle-height:29px}
+}
+html.touch-ui .wip-footer .timeline-scroll{
+ scroll-snap-type:none;scroll-behavior:auto;touch-action:pan-x;
+ overscroll-behavior-x:contain;overscroll-behavior-y:none;
+ -webkit-overflow-scrolling:touch;
+}
+html.touch-ui .tl-entry,html.touch-ui .tl-year{
+ scroll-snap-align:none;animation:none!important;opacity:1;
+}
+html.touch-ui .timeline-track{
+ align-items:flex-start;
+}
+html.touch-ui .tl-entry{
+ height:calc(var(--img-h) + var(--node-h));
+}
+html.touch-ui .tl-entry .tl-entry__media,
+html.touch-ui .tl-entry--comic .tl-entry__media{
+ transform:none!important;transition:none!important;animation:none!important;
+ content-visibility:auto;contain-intrinsic-size:var(--entry-w) var(--img-h);
+ overflow:hidden;border-radius:13px;
+ box-shadow:0 0 0 1px #c7d6e033,0 4px 12px #0008;
+}
+html.touch-ui .tl-entry.is-focus-0 .tl-entry__media,
+html.touch-ui .tl-entry.selected .tl-entry__media{
+ box-shadow:0 0 0 1.5px #edc47b,0 4px 12px #0008;
+}
+html.touch-ui .tl-entry__card{transition:none}
+html.touch-ui .tl-entry__media img{filter:none!important;transform:none!important;transition:none!important}
+html.touch-ui .tl-entry--comic .tl-entry__media::after{display:none}
+html.touch-ui .tl-entry--comic .comic-ribbon{right:7px;bottom:68px;transform:none}
+html.touch-ui .tl-entry__post-badge{backdrop-filter:none;-webkit-backdrop-filter:none}
+html.touch-ui .tl-entry__node{
+ height:var(--node-h);grid-template-rows:var(--rail-row) 22px;gap:0;
+}
+html.touch-ui .timeline-rail{
+ height:1.5px;background:#9db0c269;
+}
+html.touch-ui .tl-entry .tl-entry__dot{
+ box-sizing:border-box;width:9px;height:9px;border:1.5px solid #d5e0ec;
+ border-radius:50%;background:#34475b;opacity:1;transform:none;
+ box-shadow:0 0 0 2px #0a111b;transition:none;
+}
+html.touch-ui .tl-entry.is-focus-0 .tl-entry__dot,
+html.touch-ui .tl-entry.selected .tl-entry__dot{
+ width:12px;height:12px;background:#f4c575;border:2px solid #fff1ce;
+ box-shadow:0 0 0 3px #b67e3947,0 0 9px #ecb76866;
+}
+html.touch-ui .tl-entry .tl-entry__date{
+ min-width:54px;box-sizing:border-box;text-align:center;
+ padding:3px 6px;border-radius:5px;border:1px solid #c2d1e027;
+ background:#0b1521e8;color:#e1e8f0;
+ font:600 11px/1.1 var(--font-mono);letter-spacing:.045em;
+ white-space:nowrap;opacity:1;
+}
+html.touch-ui .tl-entry.is-focus-0 .tl-entry__date,
+html.touch-ui .tl-entry.selected .tl-entry__date{
+ color:#221608;background:#eec479;border-color:#ffe4ae;font-weight:700;
+}
+html.touch-ui .tl-year__dot{
+ width:10px;height:10px;border:1px solid #ffe2aa;background:#c9964b;
+ box-shadow:0 0 0 2px #0b1521;
+}
+html.touch-ui .tl-year__label{color:#eac585;font:650 11px/1 var(--font-mono)}
+@media(prefers-reduced-motion:reduce){
+ html.touch-ui .atlas-story-drawer{transition:none}
+}

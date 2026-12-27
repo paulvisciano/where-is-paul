@@ -117,11 +117,14 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     const motion=motionRef.current,now=Date.now();
     if(!motion.active){motion.active=true;window.dispatchEvent(new Event('wip-timeline-motion-start'));}
     motion.until=Math.max(motion.until,now+ms);
-    if(motion.timer!==null)clearTimeout(motion.timer);
-    motion.timer=setTimeout(()=>{
+    if(motion.timer!==null)return;
+    const release=()=>{
+      const remaining=motion.until-Date.now();
+      if(remaining>0){motion.timer=setTimeout(release,remaining);return;}
       motion.active=false;motion.timer=null;motion.until=0;
       window.dispatchEvent(new Event('wip-timeline-motion-end'));
-    },Math.max(0,motion.until-now));
+    };
+    motion.timer=setTimeout(release,Math.max(0,motion.until-now));
   },[]);
   const setTimelineExpanded=React.useCallback(next=>{
     holdTimelineMotion(530);
@@ -212,7 +215,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     const container = document.querySelector('.timeline-scroll');
     if (!container) return;
     const scrollToLatest = () => {
-      container.scrollTo({ left: container.scrollWidth, behavior: 'smooth' });
+      container.scrollTo({ left: container.scrollWidth, behavior: 'auto' });
     };
     const t = setTimeout(scrollToLatest, 300);
     return () => clearTimeout(t);
@@ -225,6 +228,8 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     const minScale=isTouch?.88:.72;
     let entries=[],centers=[],viewportWidth=0,maxScroll=0,slot=190;
     let active=new Set(),focus=null,raf=null,settle=null,lastLeft=-1,lastPlayhead=-1;
+    let lastUpdate=0,touching=false,userFling=false,touchStartLeft=0;
+    const supportsScrollEnd='onscrollend' in container;
     const playhead=document.querySelector('.era-playhead'),compactDate=document.querySelector('.atlas-compact-date');
     const groups=[
       {nodes:Array.from(document.querySelectorAll('.era-tick')),key:'year',cls:'is-current',value:null},
@@ -256,7 +261,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       return value-centers[lo-1]<=centers[lo]-value?lo-1:lo;
     };
     const syncFocus=el=>{
-      if(focus===el)return;
+      if(focus===el&&el?.classList.contains('is-focus-0'))return;
       if(focus)focus.classList.remove('is-focus-0');
       focus=el;if(!el)return;
       el.classList.add('is-focus-0');
@@ -273,18 +278,23 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       if(compactDate)compactDate.textContent=el._compactDate;
     };
     const update=()=>{
-      raf=null;
+      raf=null;lastUpdate=performance.now();
       const left=container.scrollLeft;if(left===lastLeft)return;lastLeft=left;
       if(!entries.length)return;
-      const center=left+viewportWidth/2,index=nearestIndex(center),next=new Set();
-      // At most seven cards are touched, regardless of the number of stories.
-      for(let j=Math.max(0,index-3);j<=Math.min(entries.length-1,index+3);j++){
-        const el=entries[j],d=(centers[j]-center)/slot;
-        const scale=Math.round((minScale+(1-minScale)*Math.exp(-d*d/(2*.9*.9)))*100)/100;
-        next.add(el);setScale(el,scale);
+      const center=left+viewportWidth/2,index=nearestIndex(center);
+      // Touch cards keep fixed cover geometry. Let the browser composite the
+      // native fling without per-frame scale/style writes or shadow changes.
+      if(!isTouch){
+        const next=new Set();
+        for(let j=Math.max(0,index-3);j<=Math.min(entries.length-1,index+3);j++){
+          const el=entries[j],distance=(centers[j]-center)/slot;
+          const scale=Math.round((minScale+(1-minScale)*Math.exp(-distance*distance/(2*.9*.9)))*100)/100;
+          next.add(el);setScale(el,scale);
+        }
+        for(const el of active)if(!next.has(el))setScale(el,minScale);
+        active=next;
       }
-      for(const el of active)if(!next.has(el))setScale(el,minScale);
-      active=next;syncFocus(entries[index]);
+      syncFocus(entries[index]);
       if(playhead){
         const u=maxScroll<=0?1:Math.max(0,Math.min(1,left/maxScroll));
         const percent=window.minimapUToLeft(u);
@@ -304,20 +314,61 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       }
     };
     const kick=()=>{if(raf===null)raf=requestAnimationFrame(update);};
-    const onScroll=()=>{
-      holdTimelineMotion(200);kick();
+    const finishScroll=()=>{
+      if(settle!==null){clearTimeout(settle);settle=null;}
+      if(touching)return;
+      if(raf!==null){cancelAnimationFrame(raf);raf=null;}
+      // Once native momentum is finished, gently center the closest card.
+      // There is no JS-driven fling or per-card snapping during motion.
+      if(isTouch&&userFling&&entries.length){
+        userFling=false;
+        const left=container.scrollLeft,index=nearestIndex(left+viewportWidth/2);
+        const target=Math.max(0,Math.min(maxScroll,centers[index]-viewportWidth/2));
+        if(Math.abs(target-left)>3&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+          holdTimelineMotion(340);
+          container.scrollTo({left:target,behavior:'smooth'});
+          return;
+        }
+      }
+      lastLeft=-1;update();alignEra();
+    };
+    const debounceFinish=()=>{
       if(settle!==null)clearTimeout(settle);
-      settle=setTimeout(alignEra,160);
+      settle=setTimeout(finishScroll,180);
+    };
+    const onScroll=()=>{
+      if(touching&&Math.abs(container.scrollLeft-touchStartLeft)>6)userFling=true;
+      holdTimelineMotion(220);
+      // Scroll-driven metadata is deliberately decoupled from the compositor.
+      if(!isTouch||performance.now()-lastUpdate>=90)kick();
+      if(!supportsScrollEnd)debounceFinish();
+    };
+    const onTouchStart=()=>{
+      touching=true;userFling=false;touchStartLeft=container.scrollLeft;
+      holdTimelineMotion(300);
+      if(settle!==null){clearTimeout(settle);settle=null;}
+    };
+    const onTouchEnd=()=>{
+      touching=false;
+      if(!supportsScrollEnd&&userFling)debounceFinish();
     };
     const onResize=()=>{measure();kick();};
     measure();update();
     const eraRows=Array.from(document.querySelectorAll('.atlas-era-preview,.era-ticks'));
-    const onEraScroll=()=>holdTimelineMotion(200);
+    const onEraScroll=()=>holdTimelineMotion(220);
     container.addEventListener('scroll',onScroll,{passive:true});
+    container.addEventListener('scrollend',finishScroll,{passive:true});
+    container.addEventListener('touchstart',onTouchStart,{passive:true});
+    container.addEventListener('touchend',onTouchEnd,{passive:true});
+    container.addEventListener('touchcancel',onTouchEnd,{passive:true});
     for(const row of eraRows)row.addEventListener('scroll',onEraScroll,{passive:true});
     window.addEventListener('resize',onResize);
     return ()=>{
       container.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onResize);
+      container.removeEventListener('scrollend',finishScroll);
+      container.removeEventListener('touchstart',onTouchStart);
+      container.removeEventListener('touchend',onTouchEnd);
+      container.removeEventListener('touchcancel',onTouchEnd);
       for(const row of eraRows)row.removeEventListener('scroll',onEraScroll);
       if(raf!==null)cancelAnimationFrame(raf);if(settle!==null)clearTimeout(settle);
     };
@@ -327,19 +378,14 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     const timelineContainer = document.querySelector('.timeline-scroll');
     if (!timelineContainer) return;
 
-    const dismissPopover = () => {
-      if (document.querySelector('.popover-backdrop')) return;
-      if (window.setPopoverContent) window.setPopoverContent(null);
-    };
-
-    timelineContainer.addEventListener('scroll', dismissPopover, { passive: true });
-
+    // Selected cards are centered once. Do not run React state setters on
+    // every scroll event; the timeline itself is the native scrolling surface.
     if (selectedId) {
       const selectedEntry = document.querySelector(`.tl-entry[data-id="${selectedId}"]`);
       if (selectedEntry) {
         const entryRect = selectedEntry.getBoundingClientRect();
         const containerRect = timelineContainer.getBoundingClientRect();
-        const scrollOffset = entryRect.left + (entryRect.width / 2) - (containerRect.width / 2);
+        const scrollOffset = entryRect.left + (entryRect.width / 2) - containerRect.left - (containerRect.width / 2);
         timelineContainer.scrollTo({
           left: timelineContainer.scrollLeft + scrollOffset,
           behavior: 'smooth'
@@ -347,9 +393,6 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       }
     }
 
-    return () => {
-      timelineContainer.removeEventListener('scroll', dismissPopover);
-    };
   }, [selectedId]);
 
   React.useEffect(() => {
@@ -530,7 +573,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
         swipe.axis=Math.abs(dy)>Math.abs(dx)*1.2?'y':'x';
       if(swipe.axis==='y'){
         holdTimelineMotion(240);
-        if(event.cancelable)event.preventDefault();
+        // CSS touch-action owns the axis; no blocking touchmove listener.
         if(swipe.height){
           footer.classList.add('is-dragging');
           const offset=Math.max(0,Math.min(swipe.height,(swipe.expanded?0:swipe.height)+dy));
@@ -544,7 +587,6 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       if(!t)return;
       const dx=t.clientX-swipe.x,dy=t.clientY-swipe.y;
       if(swipe.axis==='y'&&Math.abs(dy)>=30&&Math.abs(dy)>Math.abs(dx)*1.2){
-        if(event.cancelable)event.preventDefault();
         suppressClickUntil=Date.now()+350;
         setTimelineExpanded(dy<0);
       }
@@ -559,9 +601,9 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     };
     footer.addEventListener('click',onGestureClick,true);
     footer.addEventListener('touchstart',onTouchStart,{capture:true,passive:true});
-    footer.addEventListener('touchmove',onTouchMove,{capture:true,passive:false});
-    footer.addEventListener('touchend',onTouchEnd,true);
-    footer.addEventListener('touchcancel',onTouchCancel,true);
+    footer.addEventListener('touchmove',onTouchMove,{capture:true,passive:true});
+    footer.addEventListener('touchend',onTouchEnd,{capture:true,passive:true});
+    footer.addEventListener('touchcancel',onTouchCancel,{capture:true,passive:true});
 
     if (bandWrap) {
       bandWrap.addEventListener('pointerdown', onBandPointerDown);
@@ -653,7 +695,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   // Short month + 2-digit year: "Nov '88"
   const formatShortMonthYear = (dateStr) => {
     const d = new Date(dateStr);
-    const month = d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+    const month = d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }).toUpperCase();
     return `${month} ${d.getUTCDate()}`;
   };
 
@@ -790,16 +832,17 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                       isPost && !moment.image && React.createElement('span', { className: 'tl-entry__post-badge' }, 'Read'),
                       imgSrc
                         ? React.createElement('img', {
-                            src: window.imageUrl(imgSrc),
+                            src: window.timelineCardImages?.[moment.id] ? window.withBase(window.timelineCardImages[moment.id]) : window.imageUrl(imgSrc),
                             decoding: 'async',
                             alt: moment.imageAlt || moment.title,
-                            width: 185,
-                            height: 310,
-                            decoding: 'async',
+                            width: 640,
+                            height: 1000,
                             loading: 'lazy',
                             onError: function(e) {
-                              if (coverThumb && e.target.getAttribute('src') === window.imageUrl(coverThumb) && coverFull) {
-                                e.target.src = window.imageUrl(coverFull);
+                              const fallback = window.imageUrl(coverFull || imgSrc);
+                              if (fallback && e.target.getAttribute('src') !== fallback && !e.target.dataset.coverRetried) {
+                                e.target.dataset.coverRetried='true';
+                                e.target.src = fallback;
                               } else {
                                 var media = e.target.parentElement;
                                 if (media) media.classList.add('tl-entry__media-fallback');
@@ -834,7 +877,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
 
                     React.createElement('div', { className: 'tl-entry__node' },
                       React.createElement('div', { className: 'tl-entry__dot' }),
-                      React.createElement('div', { className: 'tl-entry__date' }, formatShortMonthYear(moment.date))
+                      React.createElement('time', { className: 'tl-entry__date', dateTime:new Date(moment.date).toISOString().slice(0,10), title:fullDateRange }, formatShortMonthYear(moment.date))
                     )
                   );
                 })
@@ -850,7 +893,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     React.createElement('span',{className:'atlas-era-preview-title'},era.label),
     React.createElement('span',{className:'atlas-era-preview-years'},era.years))));
   return React.createElement(React.Fragment,null,
-    React.createElement('div',{className:'atlas-timeline-backdrop'+(isExpanded?' is-expanded':''),'aria-hidden':'true'}),
+    React.createElement('div',{className:'atlas-timeline-backdrop'+(isExpanded?' is-expanded':''),'aria-hidden':'true',onClick:()=>setTimelineExpanded(false)}),
     React.createElement('footer',{className:'wip-footer'+(isExpanded?' is-expanded':'')},
       React.createElement('div',{className:'atlas-story-viewport'},
         React.createElement('div',{className:'atlas-story-drawer'},

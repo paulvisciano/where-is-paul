@@ -86,7 +86,7 @@
     const concurrency=mobile?4:6;
     const based=path=>window.withBase?window.withBase(path):path;
     const root=based('/assets/atlas-detail-v4/').replace(/\/$/,'')+'/';
-    let manifest=null,disposed=false,timer=null,frame=null,latest=null,enabled=false,satelliteEnabled=false;
+    let manifest=null,disposed=false,suspended=false,timer=null,frame=null,latest=null,enabled=false,satelliteEnabled=false;
     let lastUpdate=0;
     const active=new Map(),pending=new Set(),failed=new Map();
     let wanted=new Map(),retired=[];
@@ -111,16 +111,16 @@
       while(remaining.length>satelliteCap){remove(remaining.shift().id);}
     }
     function publish(){
-      if(frame!==null)return;
+      if(suspended||frame!==null)return;
       frame=requestAnimationFrame(()=>{
-        frame=null;if(disposed)return;
+        frame=null;if(disposed||suspended)return;
         g.tilesData(Array.from(active.values()));
         credit.hidden=!Array.from(active.values()).some(t=>t.remote);
         const old=retired;retired=[];old.forEach(disposeTile);
       });
     }
     function pump(){
-      if(disposed)return;
+      if(disposed||suspended)return;
       for(const [id,tile] of wanted){
         if(pending.size>=concurrency)break;
         if(active.has(id)||pending.has(id)||(failed.get(id)||0)>Date.now())continue;
@@ -149,7 +149,7 @@
       }
     }
     function update(){
-      timer=null;if(disposed||!latest)return;
+      timer=null;if(disposed||suspended||!latest)return;
       lastUpdate=performance.now();
       enabled=latest.altitude<=(enabled?detailExit:detailEnter);
       satelliteEnabled=latest.altitude<=(satelliteEnabled?.78:.68);
@@ -170,6 +170,7 @@
     function schedule(pov){
       if(disposed||!pov)return;
       latest={...pov};
+      if(suspended)return;
       if(pov.altitude>detailExit&&!enabled&&!satelliteEnabled&&!active.size&&!pending.size)return;
       const delay=Math.max(0,140-(performance.now()-lastUpdate));
       if(timer!==null)return;
@@ -179,7 +180,17 @@
       if(disposed||!data.available||!Number.isInteger(data.cols)||!Number.isInteger(data.rows)||data.cols!==data.rows*2)return;
       manifest=data;if(latest)schedule(latest);
     }).catch(()=>{});
-    return {schedule,dispose(){
+    return {schedule,setSuspended(value){
+      if(disposed||suspended===!!value)return;
+      suspended=!!value;
+      if(suspended){
+        if(timer!==null){clearTimeout(timer);timer=null;}
+        if(frame!==null){cancelAnimationFrame(frame);frame=null;}
+      }else{
+        if(latest)schedule(latest);
+        publish();pump();
+      }
+    },dispose(){
       disposed=true;if(timer!==null)clearTimeout(timer);if(frame!==null)cancelAnimationFrame(frame);
       g.tilesData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();credit.remove();
     }};
