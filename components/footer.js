@@ -111,9 +111,29 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     () => document.documentElement.classList.contains('touch-ui')
   );
 
+  const motionRef=React.useRef({active:false,timer:null,until:0});
+  const holdTimelineMotion=React.useCallback((ms=220)=>{
+    if(!document.documentElement.classList.contains('touch-ui'))return;
+    const motion=motionRef.current,now=Date.now();
+    if(!motion.active){motion.active=true;window.dispatchEvent(new Event('wip-timeline-motion-start'));}
+    motion.until=Math.max(motion.until,now+ms);
+    if(motion.timer!==null)clearTimeout(motion.timer);
+    motion.timer=setTimeout(()=>{
+      motion.active=false;motion.timer=null;motion.until=0;
+      window.dispatchEvent(new Event('wip-timeline-motion-end'));
+    },Math.max(0,motion.until-now));
+  },[]);
+  const setTimelineExpanded=React.useCallback(next=>{
+    holdTimelineMotion(530);
+    setIsExpanded(next);
+  },[holdTimelineMotion]);
+  React.useEffect(()=>{
+    window.dispatchEvent(new CustomEvent('wip-timeline-expanded',{detail:isExpanded}));
+  },[isExpanded]);
+  React.useEffect(()=>()=>{const motion=motionRef.current;if(motion.timer!==null)clearTimeout(motion.timer);if(motion.active)window.dispatchEvent(new Event('wip-timeline-motion-end'));},[]);
   React.useEffect(() => {
-    const collapse = () => setIsExpanded(false);
-    const expand = () => setIsExpanded(true);
+    const collapse = () => setTimelineExpanded(false);
+    const expand = () => setTimelineExpanded(true);
     window.addEventListener('wip-footer-collapse', collapse);
     window.addEventListener('wip-footer-expand', expand);
     return () => {
@@ -123,14 +143,14 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   }, []);
 
   // Filter moments by selectedTag and selectedYear
-  const filteredMoments = window.momentsInTime.filter(moment => {
+  const filteredMoments = React.useMemo(()=>window.momentsInTime.filter(moment => {
     const tagMatch = selectedTag === "All" || moment.tags.includes(selectedTag);
     const yearMatch = selectedYear === "All" || new Date(moment.date).getUTCFullYear().toString() === selectedYear;
     return tagMatch && yearMatch;
-  });
+  }),[selectedTag,selectedYear]);
 
   // Group moments by year while preserving original order
-  const momentsByYear = filteredMoments.reduce((acc, moment) => {
+  const momentsByYear = React.useMemo(()=>filteredMoments.reduce((acc, moment) => {
     const startDate = new Date(moment.date);
     const endDate = new Date(startDate);
     endDate.setDate(startDate.getDate() + moment.stayDuration - 1);
@@ -144,28 +164,15 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
     acc[startYear].push(moment);
     
     return acc;
-  }, {});
+  }, {}),[filteredMoments]);
 
   // Get unique years from filtered moments
-  const years = filteredMoments.length > 0 
+  const years = React.useMemo(()=>filteredMoments.length > 0 
     ? [...new Set(filteredMoments.map(moment => {
         const startDate = new Date(moment.date);
         return startDate.getUTCFullYear();
       }))].sort((a, b) => a - b)
-    : [];
-
-  // Group filtered moments by year, allowing moments to appear in multiple years
-  const momentsInTimeByYear = years.reduce((acc, year) => {
-    acc[year] = filteredMoments.filter(moment => {
-      const startDate = new Date(moment.date);
-      const endDate = new Date(startDate);
-      endDate.setDate(startDate.getDate() + moment.stayDuration - 1);
-      const startYear = startDate.getUTCFullYear();
-      const endYear = endDate.getUTCFullYear();
-      return year >= startYear && year <= endYear;
-    });
-    return acc;
-  }, {});
+    : [],[filteredMoments]);
 
   // Update timeline line width to span all entries (runs on layout change and resize/orientation)
   const updateTimelineLineWidth = React.useCallback(() => {
@@ -212,138 +219,105 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   }, []);
 
   React.useEffect(() => {
-    const container = document.querySelector('.timeline-scroll');
-    if (!container) return;
-    let raf = null;
-    const isTouch = document.documentElement.classList.contains('touch-ui');
-    // Keep the same bounded scale on browsers with and without scroll animations.
-    // A horizontal scroll container clips vertical overflow, so the focused
-    // image must never exceed the allocated mobile media height.
-    const minScale = isTouch ? 0.87 : 0.72;
-    let entries = [];
-    let slot = 176;
-    let lastFocus0 = null;
-    let trackOrigin = 0;
-
-    const measure = () => {
-      entries = Array.from(container.querySelectorAll('.tl-entry'));
-      const track = container.querySelector('.timeline-track');
-      trackOrigin = track ? track.offsetLeft : 0;
-      if (entries[0]) {
-        slot = entries[0].offsetWidth + (parseFloat(getComputedStyle(entries[0]).marginRight) || 64);
-      }
-      for (let i = 0; i < entries.length; i += 1) {
-        const el = entries[i];
-        el._center = trackOrigin + el.offsetLeft + el.offsetWidth / 2;
-        el._media = el._media || el.querySelector('.tl-entry__media');
-      }
-      maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    const container=document.querySelector('.timeline-scroll');
+    if(!container)return;
+    const isTouch=document.documentElement.classList.contains('touch-ui');
+    const minScale=isTouch?.88:.72;
+    let entries=[],centers=[],viewportWidth=0,maxScroll=0,slot=190;
+    let active=new Set(),focus=null,raf=null,settle=null,lastLeft=-1,lastPlayhead=-1;
+    const playhead=document.querySelector('.era-playhead'),compactDate=document.querySelector('.atlas-compact-date');
+    const groups=[
+      {nodes:Array.from(document.querySelectorAll('.era-tick')),key:'year',cls:'is-current',value:null},
+      {nodes:Array.from(document.querySelectorAll('.era-seg,.atlas-era-preview-card')),key:'era',cls:'active',value:null}
+    ];
+    const setScale=(el,scale)=>{
+      if(el._focusScale===scale)return;
+      el._focusScale=scale;
+      if(isTouch){if(el._media)el._media.style.setProperty('--atlas-card-scale',String(scale));}
+      else el.style.setProperty('--focus-scale',String(scale));
     };
-
-    const peakScale = 1;
-    const range = peakScale - minScale;
-    const invTwoSigma = 1 / (2 * 0.9 * 0.9);
-    const playhead = document.querySelector('.era-playhead');
-    const compactDate = document.querySelector('.atlas-compact-date');
-    let maxScroll = 0;
-
-    const writeScale = (el, x) => {
-      if (el._focusScale === x) return;
-      el._focusScale = x;
-      if (isTouch) {
-        if (el._media) el._media.style.transform = 'translate3d(0,0,0) scale(' + x + ')';
-      } else {
-        el.style.setProperty('--focus-scale', String(x));
-      }
+    const measure=()=>{
+      entries=Array.from(container.querySelectorAll('.tl-entry'));
+      const track=container.querySelector('.timeline-track'),origin=track?track.offsetLeft:0;
+      viewportWidth=container.clientWidth;maxScroll=Math.max(0,container.scrollWidth-viewportWidth);
+      if(entries[0])slot=entries[0].offsetWidth+(parseFloat(getComputedStyle(entries[0]).marginRight)||18);
+      centers=entries.map(el=>{
+        el._media=el.querySelector('.tl-entry__media');
+        el._compactDate=new Date(el.dataset.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+        return origin+el.offsetLeft+el.offsetWidth/2;
+      });
+      lastLeft=-1;
     };
-
-    const updateFocusScales = () => {
-      if (entries.length === 0) measure();
-      const viewCenter = container.scrollLeft + container.clientWidth / 2;
-      const near = slot * 2.2;
-      let closest = null;
-      let closestDist = Infinity;
-      for (let i = 0; i < entries.length; i += 1) {
-        const el = entries[i];
-        const dist = Math.abs((el._center || 0) - viewCenter);
-        if (dist < closestDist) {
-          closestDist = dist;
-          closest = el;
+    const nearestIndex=value=>{
+      let lo=0,hi=centers.length;
+      while(lo<hi){const mid=(lo+hi)>>1;if(centers[mid]<value)lo=mid+1;else hi=mid;}
+      if(lo<=0)return 0;
+      if(lo>=centers.length)return centers.length-1;
+      return value-centers[lo-1]<=centers[lo]-value?lo-1:lo;
+    };
+    const syncFocus=el=>{
+      if(focus===el)return;
+      if(focus)focus.classList.remove('is-focus-0');
+      focus=el;if(!el)return;
+      el.classList.add('is-focus-0');
+      for(const group of groups){
+        const value=el.dataset[group.key];
+        if(value===group.value)continue;
+        group.value=value;
+        for(const node of group.nodes){
+          const selected=node.dataset[group.key]===value;
+          node.classList.toggle(group.cls,selected);
+          if(selected)node.setAttribute('aria-current','true');else node.removeAttribute('aria-current');
         }
-        if (dist > near) {
-          writeScale(el, minScale);
-          continue;
+      }
+      if(compactDate)compactDate.textContent=el._compactDate;
+    };
+    const update=()=>{
+      raf=null;
+      const left=container.scrollLeft;if(left===lastLeft)return;lastLeft=left;
+      if(!entries.length)return;
+      const center=left+viewportWidth/2,index=nearestIndex(center),next=new Set();
+      // At most seven cards are touched, regardless of the number of stories.
+      for(let j=Math.max(0,index-3);j<=Math.min(entries.length-1,index+3);j++){
+        const el=entries[j],d=(centers[j]-center)/slot;
+        const scale=Math.round((minScale+(1-minScale)*Math.exp(-d*d/(2*.9*.9)))*100)/100;
+        next.add(el);setScale(el,scale);
+      }
+      for(const el of active)if(!next.has(el))setScale(el,minScale);
+      active=next;syncFocus(entries[index]);
+      if(playhead){
+        const u=maxScroll<=0?1:Math.max(0,Math.min(1,left/maxScroll));
+        const percent=window.minimapUToLeft(u);
+        if(Math.abs(percent-lastPlayhead)>.08){lastPlayhead=percent;playhead.style.left=percent+'%';}
+      }
+    };
+    const alignEra=()=>{
+      if(!isTouch)return;
+      for(const group of groups){
+        for(const node of group.nodes){
+          if(node.dataset[group.key]!==group.value)continue;
+          const row=node.parentElement;if(!row||row.scrollWidth<=row.clientWidth)continue;
+          const left=node.offsetLeft,right=left+node.offsetWidth;
+          if(left<row.scrollLeft||right>row.scrollLeft+row.clientWidth)
+            row.scrollTo({left:Math.max(0,left-(row.clientWidth-node.offsetWidth)/2),behavior:'smooth'});
         }
-        const d = dist / slot;
-        const x = Math.round((minScale + range * Math.exp(-d * d * invTwoSigma)) * 1000) / 1000;
-        writeScale(el, x);
-      }
-      if (closest !== lastFocus0) {
-        if (lastFocus0) lastFocus0.classList.remove('is-focus-0', 'is-focus-1', 'is-focus-2');
-        if (closest) {
-          closest.classList.add('is-focus-0');
-          const sync = (selector, key, value, cls) => {
-            document.querySelectorAll(selector).forEach(el => {
-              const active = el.dataset[key] === value;
-              el.classList.toggle(cls, active);
-              if (active) el.setAttribute('aria-current', 'true');
-              else el.removeAttribute('aria-current');
-              if (active && isTouch) {
-                const row = el.parentElement, r = row.getBoundingClientRect(), b = el.getBoundingClientRect();
-                if (b.left < r.left || b.right > r.right) row.scrollTo({left: Math.max(0,row.scrollLeft + b.left - r.left - (r.width-b.width)/2),behavior:'auto'});
-              }
-            });
-          };
-          sync('.era-tick', 'year', closest.dataset.year, 'is-current');
-          sync('.era-seg', 'era', closest.dataset.era, 'active');
-          if (compactDate && closest.dataset.date) compactDate.textContent = new Date(closest.dataset.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-        }
-        lastFocus0 = closest;
-      }
-      if (playhead) {
-        if (!maxScroll) maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
-        const sl = container.scrollLeft;
-        const u = maxScroll <= 0 ? 1 : Math.max(0, Math.min(1, sl / maxScroll));
-        playhead.style.left = window.minimapUToLeft(u) + '%';
       }
     };
-
-    let lastScrollLeft = -1;
-    let idleFrames = 0;
-    const tick = () => {
-      updateFocusScales();
-      const sl = container.scrollLeft;
-      if (sl === lastScrollLeft) {
-        idleFrames += 1;
-        if (idleFrames > 12) {
-          raf = null;
-          return;
-        }
-      } else {
-        idleFrames = 0;
-        lastScrollLeft = sl;
-      }
-      raf = requestAnimationFrame(tick);
+    const kick=()=>{if(raf===null)raf=requestAnimationFrame(update);};
+    const onScroll=()=>{
+      holdTimelineMotion(200);kick();
+      if(settle!==null)clearTimeout(settle);
+      settle=setTimeout(alignEra,160);
     };
-    const kick = () => {
-      idleFrames = 0;
-      if (!raf) raf = requestAnimationFrame(tick);
+    const onResize=()=>{measure();kick();};
+    measure();update();
+    container.addEventListener('scroll',onScroll,{passive:true});
+    window.addEventListener('resize',onResize);
+    return ()=>{
+      container.removeEventListener('scroll',onScroll);window.removeEventListener('resize',onResize);
+      if(raf!==null)cancelAnimationFrame(raf);if(settle!==null)clearTimeout(settle);
     };
-    const onResize = () => { measure(); kick(); };
-    measure();
-    updateFocusScales();
-    container.addEventListener('scroll', kick, { passive: true });
-    container.addEventListener('touchstart', kick, { passive: true });
-    window.addEventListener('resize', onResize);
-    const t = setTimeout(() => { measure(); updateFocusScales(); }, 200);
-    return () => {
-      container.removeEventListener('scroll', kick);
-      container.removeEventListener('touchstart', kick);
-      window.removeEventListener('resize', onResize);
-      clearTimeout(t);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [filteredMoments.length, years.length, selectedId]);
+  }, [filteredMoments,years,holdTimelineMotion]);
 
   React.useEffect(() => {
     const timelineContainer = document.querySelector('.timeline-scroll');
@@ -537,9 +511,10 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
         swipe=null;return;
       }
       const t=event.touches[0];
-      const story=footer.querySelector('.timeline-scroll');
+      holdTimelineMotion(240);
+      const drawer=footer.querySelector('.atlas-story-drawer'),handle=footer.querySelector('.atlas-sheet-handle');
       swipe={id:t.identifier,x:t.clientX,y:t.clientY,axis:null,
-        expanded:footer.classList.contains('is-expanded'),height:story?story.offsetHeight:0};
+        expanded:footer.classList.contains('is-expanded'),height:drawer&&handle?drawer.offsetHeight-handle.offsetHeight:0};
     };
     const onTouchMove=event=>{
       if(!swipe)return;
@@ -550,6 +525,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       if(!swipe.axis&&Math.max(Math.abs(dx),Math.abs(dy))>10)
         swipe.axis=Math.abs(dy)>Math.abs(dx)*1.2?'y':'x';
       if(swipe.axis==='y'){
+        holdTimelineMotion(240);
         if(event.cancelable)event.preventDefault();
         if(swipe.height){
           footer.classList.add('is-dragging');
@@ -566,10 +542,11 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
       if(swipe.axis==='y'&&Math.abs(dy)>=30&&Math.abs(dy)>Math.abs(dx)*1.2){
         if(event.cancelable)event.preventDefault();
         suppressClickUntil=Date.now()+350;
-        setIsExpanded(dy<0);
+        setTimelineExpanded(dy<0);
       }
       swipe=null;
       footer.classList.remove('is-dragging');
+      holdTimelineMotion(530);
       requestAnimationFrame(clearDrag);
     };
     const onTouchCancel=()=>{swipe=null;clearDrag();};
@@ -723,11 +700,11 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
 
   // Era definitions for the minimap
   const ERAS = ERA_DEFS;
-  const eraArt = Object.fromEntries(ERAS.map(era => {
+  const eraArt = React.useMemo(()=>Object.fromEntries(ERAS.map(era => {
     const moments = (window.momentsInTime || []).filter(m => eraKeyForDate(m.date) === era.key && !m.isComic && m.image);
     const m = moments.find(m => m.stayDuration >= 30) || moments[0];
     return [era.key, m ? resolveImg(m.image) : null];
-  }));
+  })),[]);
   // Years that get a tick on the minimap (every year that has entries, deduped)
   const minimapYears = years.length > 0
     ? [...new Set(years)].sort((a, b) => a - b)
@@ -746,21 +723,11 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
   const playheadPercent = playheadMoment ? window.minimapDateToPercent(playheadMoment.date) : null;
   const playheadYear = playheadMoment ? new Date(playheadMoment.date).getUTCFullYear() : null;
 
-  return React.createElement(
-    'footer',
-    { className: 'wip-footer' + (isExpanded ? ' is-expanded' : '') },
-    React.createElement('div', {className:'atlas-story-viewport'},
-      React.createElement('div', {className:'atlas-story-drawer'},
-    React.createElement('button', {type:'button',className:'atlas-sheet-handle','aria-expanded':isExpanded,'aria-label':isExpanded?'Collapse timeline':'Expand timeline',onClick:()=>setIsExpanded(v=>!v)},
-      React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'}),
-      React.createElement('span',{className:'atlas-compact-date'},playheadMoment ? new Date(playheadMoment.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}) : 'Timeline')),
-
-    React.createElement(
-      'div',
-      { className: 'timeline-scroll',
-        inert: !isExpanded && document.documentElement.classList.contains('touch-ui') ? '' : undefined,
-        'aria-hidden': !isExpanded && document.documentElement.classList.contains('touch-ui') ? true : undefined },
-      React.createElement(
+  // Memoize the entire card track; opening the drawer does not reconstruct
+  // dates, gallery metadata, image props, or hundreds of React elements.
+  const selectMomentRef=React.useRef(handleTimelineClick);
+  selectMomentRef.current=handleTimelineClick;
+  const cardTrack=React.useMemo(()=>React.createElement(
         'div',
         { className: 'timeline-track' },
         React.createElement('div', { className: 'timeline-rail' }),
@@ -807,8 +774,8 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                       'data-date': new Date(moment.date).toISOString(),
                       role:'button', tabIndex:0,
                       'aria-label':[moment.timelineHighlight || moment.title,moment.location && moment.location.name,fullDateRange].filter(Boolean).join(', '),
-                      onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();handleTimelineClick(moment);}},
-                      onClick: () => { handleTimelineClick(moment); },
+                      onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();selectMomentRef.current(moment);}},
+                      onClick: () => { selectMomentRef.current(moment); },
                       style: { '--i': index + 1 + mIdx }
                     },
 
@@ -869,10 +836,27 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
                 })
               ];
             }).flat()
-      )
-    )
-      )
-    ),
+      ),[filteredMoments,years,momentsByYear,selectedId]);
+  const eraPreview=React.createElement('div',{className:'atlas-era-preview',role:'navigation','aria-label':'Explore eras',inert:!isExpanded?'':undefined,'aria-hidden':!isExpanded?true:undefined},
+    ERAS.map(era=>React.createElement('button',{
+      key:era.key,type:'button',className:'atlas-era-preview-card era-seg--'+era.key+(activeEraKey===era.key?' active':''),
+      'data-era':era.key,disabled:!filteredMoments.some(m=>eraKeyForDate(m.date)===era.key),
+      onClick:()=>jumpToEra(era),'aria-label':'Jump to '+era.label
+    },eraArt[era.key]&&React.createElement('img',{src:window.imageUrl(eraArt[era.key]),loading:'lazy',decoding:'async',alt:''}),
+    React.createElement('span',{className:'atlas-era-preview-title'},era.label),
+    React.createElement('span',{className:'atlas-era-preview-years'},era.years))));
+  return React.createElement(React.Fragment,null,
+    React.createElement('div',{className:'atlas-timeline-backdrop'+(isExpanded?' is-expanded':''),'aria-hidden':'true'}),
+    React.createElement('footer',{className:'wip-footer'+(isExpanded?' is-expanded':'')},
+      React.createElement('div',{className:'atlas-story-viewport'},
+        React.createElement('div',{className:'atlas-story-drawer'},
+          React.createElement('button',{type:'button',className:'atlas-sheet-handle','aria-expanded':isExpanded,'aria-label':isExpanded?'Collapse timeline':'Expand timeline',onClick:()=>setTimelineExpanded(v=>!v)},
+            React.createElement('span',{className:'atlas-sheet-grip','aria-hidden':'true'}),
+            React.createElement('span',{className:'atlas-compact-date'},playheadMoment?new Date(playheadMoment.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'Timeline')),
+          React.createElement('div',{className:'timeline-scroll',inert:!isExpanded&&document.documentElement.classList.contains('touch-ui')?'':undefined,'aria-hidden':!isExpanded&&document.documentElement.classList.contains('touch-ui')?true:undefined},cardTrack),
+          eraPreview
+        )
+      ),
 
     React.createElement(
       'div',
@@ -888,7 +872,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
             className: `era-tick ${playheadYear === Number(y) ? 'is-current' : ''}`,
             'data-year':y,
             style: { left: `${yearToPercent(y)}%` },
-            onClick: (event) => { event.stopPropagation(); setIsExpanded(true); jumpToYear(y); },
+            onClick: (event) => { event.stopPropagation(); setTimelineExpanded(true); jumpToYear(y); },
             'aria-label': `Jump to ${y}`
           },
           String(y)
@@ -915,7 +899,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
               className: `era-seg era-seg--${era.key} ${activeEraKey === era.key ? 'active' : ''}`,
               'data-era':era.key,
               disabled:!filteredMoments.some(m=>eraKeyForDate(m.date)===era.key),
-              onClick: (event) => { event.stopPropagation(); setIsExpanded(true); jumpToEra(era); },
+              onClick: (event) => { event.stopPropagation(); setTimelineExpanded(true); jumpToEra(era); },
               'aria-label': `Jump to ${era.label}`
             },
             eraArt[era.key] && React.createElement('img',{className:'atlas-era-art',src:window.imageUrl(eraArt[era.key]),loading:'lazy',decoding:'async',alt:'',onError:e=>{e.currentTarget.style.display='none';}}),
@@ -935,5 +919,5 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
         )
       )
     )
-  );
+  ));
 };

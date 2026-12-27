@@ -253,6 +253,7 @@ window.atlasMomentCameraTarget = (post,pov) => {
   return {lat:Math.max(-89.9,Math.min(89.9,lat)),lng:((lng+180)%360+360)%360-180,altitude};
 };
 
+window.atlasPinLocationLabel = name => String(name||'').split(',')[0].trim();
 window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
   const groups = new Map();
   (posts || []).forEach(function(post) {
@@ -294,6 +295,7 @@ window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
       image = window.resolveGlobeImage(candidate);
       if (image) { chosen = candidate; break; }
     }
+    if (!chosen) chosen = representatives[0];
     if (!chosen) return;
     pins.push({
       lat: chosen.location.lat,
@@ -301,6 +303,8 @@ window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
       id: chosen.id,
       image: image,
       title: chosen.title || chosen.timelineHighlight || '',
+      anchorLocation: chosen.location.name || '',
+      locationLabel: window.atlasPinLocationLabel(chosen.location.name),
       locationName: new Set(sorted.map(p => p.location.name)).size > 1
         ? new Set(sorted.map(p => p.location.name)).size + ' nearby places'
         : chosen.location.name || '',
@@ -328,7 +332,7 @@ window.createGlobePhotoPin = (d) => {
   el.dataset.ids = (d.ids || []).join(',');
   const stay = window.atlasCompactStay(d.stayDays);
   const exactStay = d.stayDays ? d.stayDays + (d.stayDays === 1 ? ' recorded day' : ' recorded days') : '';
-  const description = [d.locationName, exactStay, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean);
+  const description = [d.anchorLocation || d.locationName, exactStay, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean);
   el.setAttribute('aria-label', description.join(', '));
   el.title = description.join(' · ');
   if (d.stayDays) {
@@ -343,17 +347,26 @@ window.createGlobePhotoPin = (d) => {
   face.className = 'globe-photo-pin-face';
   const inner = document.createElement('span');
   inner.className = 'globe-photo-pin-inner';
-  const img = document.createElement('img');
-  img.decoding = 'async';
-  img.src = window.imageUrl(d.image);
-  img.alt = '';
-  img.draggable = false;
-  inner.appendChild(img);
+  const fallback = () => {
+    inner.classList.add('atlas-pin-no-image');
+    inner.textContent = (d.locationLabel || '•').slice(0,2).toUpperCase();
+  };
+  if (d.image) {
+    const img = document.createElement('img');
+    img.decoding = 'async';img.src = window.imageUrl(d.image);
+    img.alt = '';img.draggable = false;
+    img.addEventListener('error',fallback,{once:true});inner.appendChild(img);
+  } else fallback();
   face.appendChild(inner);
   const tail = document.createElement('span');
   tail.className = 'atlas-pin-tail';
   tail.setAttribute('aria-hidden','true');
   face.appendChild(tail);
+  if (d.locationLabel) {
+    const label = document.createElement('span');
+    label.className = 'atlas-pin-location';label.textContent = d.locationLabel;
+    label.setAttribute('aria-hidden','true');face.appendChild(label);
+  }
   if (stay) {
     const badge = document.createElement('span');
     badge.className = 'atlas-pin-duration';
@@ -595,8 +608,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const touchStartY = React.useRef(null);
   const selectedIdRef = React.useRef(selectedId);
   selectedIdRef.current = selectedId;
-  const highlightedPointIdsRef = React.useRef(new Set());
-  const hexLodRef = React.useRef({ resolution: null, altitude: null });
+  const timelineBusyRef = React.useRef(false);
+  const timelineOpenRef = React.useRef(false);
   const pinLodRef = React.useRef({ radius: null, posts: [], pins: [] });
   const atlasDetailRef=React.useRef(null);
   const atlasQualityRef=React.useRef(null);
@@ -665,28 +678,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       document.body.classList.remove('blog-drawer-open');
     };
   }, [isBlogDrawerOpen, blogPostContent]);
-
-  // Define linear scales for each duration range for smooth gradients
-  const scaleShort = d3.scaleLinear()
-    .domain([1, 3])
-    .range(["#FF4500", "#FF4500"]);
-  const scaleWeek = d3.scaleLinear()
-    .domain([4, 14])
-    .range(["#FF4500", "#A32F00"]);
-  const scaleMonth = d3.scaleLinear()
-    .domain([15, 90])
-    .range(["#A32F00", "#A32F00"]);
-  const scaleLong = d3.scaleLinear()
-    .domain([91, 365])
-    .range(["#A32F00", "#4F1F00"]);
-
-  // Combine scales into a single weightColor function
-  const weightColor = (duration) => {
-    if (duration <= 3) return scaleShort(duration);
-    if (duration <= 14) return scaleWeek(duration);
-    if (duration <= 90) return scaleMonth(duration);
-    return scaleLong(Math.min(duration, 365));
-  };
 
   // Color interpolator for ripple rings (orange theme with fade)
   const ringColorInterpolator = t => `rgba(255, 165, 0, ${Math.sqrt(1 - t)})`;
@@ -786,13 +777,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       if (hexCluster) {
         hexClusterRef.current = null;
         setHexCluster(null);
-        if (!selectedIdRef.current) {
-          highlightedPointIdsRef.current = new Set();
-          if (globeInstance.current) {
-            const data = globeInstance.current.hexBinPointsData();
-            if (Array.isArray(data)) globeInstance.current.hexBinPointsData(data.slice());
-          }
-        }
         return;
       }
       setPopoverContent(null);
@@ -813,43 +797,20 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       isZooming.current=true;
       if(full.id)selectedIdRef.current=full.id;
       try{
+        window.atlasResumeTimelineGlobe?.();
+        if(typeof globe.resumeAnimation==='function')globe.resumeAnimation();
         const controls=globe.controls();
         controls.autoRotate=false;
         const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:850;
         globe.pointOfView(target,duration);
         timelineFlightTimer.current=setTimeout(()=>{
           timelineFlightTimer.current=null;isZooming.current=false;
+          if(timelineBusyRef.current)window.dispatchEvent(new Event('wip-timeline-motion-start'));
         },duration+60);
       }catch(error){isZooming.current=false;}
     });
     return ()=>{if(timelineFlightTimer.current!==null)clearTimeout(timelineFlightTimer.current);};
   }, [setZoomCallback]);
-
-  const refreshHexColors = () => {
-    if (!globeInstance.current) return;
-    const data = globeInstance.current.hexBinPointsData();
-    if (Array.isArray(data)) {
-      globeInstance.current.hexBinPointsData(data.slice());
-    }
-  };
-
-  const hexColorForBin = (d) => {
-    const points = d.points || [];
-    const selected = selectedIdRef.current;
-    const highlighted = highlightedPointIdsRef.current;
-    if (selected && points.some(p => p.id === selected)) return '#ffcc33';
-    if (highlighted && highlighted.size && points.some(p => highlighted.has(p.id))) return '#ffb347';
-    return weightColor(d.sumWeight);
-  };
-
-  const hexSideColorForBin = (d) => {
-    const points = d.points || [];
-    const selected = selectedIdRef.current;
-    const highlighted = highlightedPointIdsRef.current;
-    if (selected && points.some(p => p.id === selected)) return '#ffa500';
-    if (highlighted && highlighted.size && points.some(p => highlighted.has(p.id))) return '#e69500';
-    return weightColor(d.sumWeight);
-  };
 
   const refreshAtlasLabels = (force=false) => {
     const g=globeInstance.current,state=atlasLabelsRef.current;
@@ -898,7 +859,10 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     for(const pin of pinLodRef.current.pins){
       if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015)continue;
       const p=project(pin.lat,pin.lng,.0018);
-      if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y))reserved.push({left:p.x-half,right:p.x+half,top:p.y-head,bottom:p.y+8});
+      if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){
+        const labelHalf=Math.min(72,Math.max(half,(pin.locationLabel||'').length*3.5+9));
+        reserved.push({left:p.x-labelHalf,right:p.x+labelHalf,top:p.y-head,bottom:p.y+24});
+      }
     }
     const selected=window.selectAtlasCountryLabels(candidates,pov,project,viz.clientWidth,viz.clientHeight,tier,reserved);
     for(let i=0;i<state.nodes.length;i++){
@@ -917,27 +881,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     if (!globeInstance.current) return;
 
     const altitude = globeInstance.current.pointOfView().altitude;
-    const isMobile = window.innerWidth <= 640;
-    let hexBinResolution;
-    let hexAltitude;
-
-    // Stay length remains encoded by hex color, not by tall extrusions.
-    // Flat surface markers let the photographic pins read as the main layer.
-    const previousHex=hexLodRef.current.resolution;
-    if(altitude<(previousHex===6?.20:.16)){hexBinResolution=6;hexAltitude=.0015;}
-    else if(altitude<(previousHex===5?.43:.35)){hexBinResolution=5;hexAltitude=.002;}
-    else if(altitude<(previousHex===4?1.6:1.48)){hexBinResolution=4;hexAltitude=.004;}
-    else{hexBinResolution=3;hexAltitude=.009;}
-
-    const prev = hexLodRef.current;
-    if (prev.resolution !== hexBinResolution) {
-      globeInstance.current.hexBinResolution(hexBinResolution);
-    }
-    if (prev.altitude !== hexAltitude) {
-      globeInstance.current.hexAltitude(hexAltitude);
-    }
-    hexLodRef.current = { resolution: hexBinResolution, altitude: hexAltitude };
-
     // Hysteresis prevents repeated rebuilding while zooming around a threshold.
     const previousRadius = pinLodRef.current.radius;
     const radius = altitude >= (previousRadius === 250 ? 1.8 : 2.0) ? 250
@@ -949,7 +892,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       pinLodRef.current.pins=pins;
       globeInstance.current.htmlElementsData(pins);
     }
-    const canRotate = altitude > 2.0 && !isZooming.current && !selectedIdRef.current && !hexClusterRef.current;
+    const canRotate = altitude > 2.0 && !timelineBusyRef.current && !timelineOpenRef.current && !isZooming.current && !selectedIdRef.current && !hexClusterRef.current;
     const controls=globeInstance.current.controls();
     if(controls.autoRotate!==canRotate)controls.autoRotate=canRotate;
 
@@ -970,16 +913,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         .globeImageUrl('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg')
         .backgroundColor('rgba(0,0,0,0)')
         .pointOfView({ lat: 0, lng: 0, altitude: document.documentElement.classList.contains('touch-ui') ? 2.8 : 2.2 }, 0)
-        .hexBinPointsData([])
-        .hexBinPointLat('lat')
-        .hexBinPointLng('lng')
-        .hexBinPointWeight('weight')
-        .hexBinResolution(3)
-        .hexMargin(0.1)
-        .hexAltitude(0.009)
-        .hexTopColor(hexColorForBin)
-        .hexSideColor(hexSideColorForBin)
-        .hexLabel(d => `${Math.round(d.sumWeight)} days`)
         .htmlElementsData([])
         .htmlLat('lat')
         .htmlLng('lng')
@@ -992,24 +925,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         .ringPropagationSpeed(1)
         .ringRepeatPeriod(2000)
         .onZoom(onZoomHandler)
-        .onHexHover(hex => {
-          if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
-          if (hex && hex.points.length > 0 && !popoverContent && !isZooming.current) {
-            // Select the most recent moment for hover
-            const sortedPoints = hex.points.sort((a, b) => new Date(b.date) - new Date(a.date));
-            const post = sortedPoints[0];
-            if (post && post.id) {
-              const timelineItem = document.querySelector(`.timeline-entry[data-id="${post.id}"]`);
-              if (timelineItem) {
-                document.querySelectorAll('.timeline-entry.selected').forEach(item =>
-                  item.classList.remove('selected')
-                );
-                timelineItem.classList.add('selected');
-                timelineItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              }
-            }
-          }
-        })
         (document.getElementById('globeViz'));
 
       // Expose globe instance to window
@@ -1024,6 +939,39 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       let atlasDisposed = false;
       let qualityTimer=null,qualityControls=null,qualityMoving=false,qualityNear=null;
       const viz=document.getElementById('globeViz');
+      let timelinePaused=false;
+      const resumeTimelineGlobe=()=>{
+        if(timelinePaused){timelinePaused=false;atlasGlobe.resumeAnimation?.();}
+      };
+      const onTimelineMotionStart=()=>{
+        timelineBusyRef.current=true;
+        atlasGlobe.controls().autoRotate=false;
+        if(!timelinePaused&&!qualityMoving&&!isZooming.current&&window.__wipGlobeReady&&typeof atlasGlobe.pauseAnimation==='function'){
+          atlasGlobe.pauseAnimation();timelinePaused=true;
+        }
+      };
+      const onTimelineMotionEnd=()=>{
+        timelineBusyRef.current=false;
+        resumeTimelineGlobe();
+        onZoomHandler();
+      };
+      const onTimelineExpanded=event=>{
+        timelineOpenRef.current=!!event.detail;
+        if(timelineOpenRef.current)atlasGlobe.controls().autoRotate=false;
+        else if(!timelineBusyRef.current)onZoomHandler();
+      };
+      const onMapInput=event=>{
+        if(event.target?.closest?.('#globeViz,.atlas-globe-tools'))resumeTimelineGlobe();
+      };
+      window.addEventListener('wip-timeline-motion-start',onTimelineMotionStart);
+      window.addEventListener('wip-timeline-motion-end',onTimelineMotionEnd);
+      window.addEventListener('wip-timeline-expanded',onTimelineExpanded);
+      document.addEventListener('pointerdown',onMapInput,true);
+      document.addEventListener('wheel',onMapInput,{capture:true,passive:true});
+      timelineOpenRef.current=!!document.querySelector('.wip-footer.is-expanded');
+      // A selected timeline moment must be allowed to fly even if momentum
+      // scrolling has temporarily suspended the globe's render loop.
+      window.atlasResumeTimelineGlobe=resumeTimelineGlobe;
       const updateQuality=moving=>{
         if(atlasDisposed||!viz||!window.atlasRenderRatio)return;
         const renderer=atlasGlobe.renderer();
@@ -1034,7 +982,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         const ratio=window.atlasRenderRatio(viz.clientWidth,viz.clientHeight,window.devicePixelRatio,mobile,moving,altitude,navigator.deviceMemory||4);
         if(!renderer.getPixelRatio||Math.abs(renderer.getPixelRatio()-ratio)>.04)renderer.setPixelRatio(ratio);
       };
-      const qualityStart=()=>{if(qualityTimer!==null){clearTimeout(qualityTimer);qualityTimer=null;}qualityMoving=true;updateQuality(true);};
+      const qualityStart=()=>{resumeTimelineGlobe();if(qualityTimer!==null){clearTimeout(qualityTimer);qualityTimer=null;}qualityMoving=true;updateQuality(true);};
       const qualityEnd=()=>{if(qualityTimer!==null)clearTimeout(qualityTimer);qualityTimer=setTimeout(()=>{qualityTimer=null;qualityMoving=false;updateQuality(false);},180);};
       atlasQualityRef.current={onZoom:altitude=>{if((altitude<=1.58)!==qualityNear)updateQuality(qualityMoving);}};
       const useAtlasTexture = (texture) => {
@@ -1131,7 +1079,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       }
 
       try {
-        globeInstance.current.controls().autoRotate = true;
+        globeInstance.current.controls().autoRotate = !timelineOpenRef.current;
         globeInstance.current.controls().autoRotateSpeed = 0.1;
         globeInstance.current.controls().enableZoom = true;
         const radius=typeof atlasGlobe.getGlobeRadius==='function'?atlasGlobe.getGlobeRadius():100;
@@ -1147,82 +1095,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       } catch (error) {
       }
 
-      globeInstance.current.onHexClick(hex => {
-        try {
-          if (!hex || !hex.points || hex.points.length === 0) {
-            return;
-          }
-
-          if (isZooming.current) {
-            return;
-          }
-          globeInstance.current.controls().autoRotate = false;
-
-          const sortedPoints = hex.points.slice().sort((a, b) => {
-            const dateA = new Date(a.date);
-            const dateB = new Date(b.date);
-            if (dateA.getTime() === dateB.getTime()) {
-              const aIsComic = window.momentsInTime.find(m => m.id === a.id)?.isComic || false;
-              const bIsComic = window.momentsInTime.find(m => m.id === b.id)?.isComic || false;
-              return bIsComic - aIsComic;
-            }
-            return dateB - dateA;
-          });
-
-          const uniquePoints = [];
-          const seen = new Set();
-          for (let i = 0; i < sortedPoints.length; i++) {
-            const p = sortedPoints[i];
-            if (!p || !p.id || seen.has(p.id)) continue;
-            seen.add(p.id);
-            uniquePoints.push(p);
-          }
-          if (uniquePoints.length === 0) return;
-
-          highlightedPointIdsRef.current = seen;
-          const data = globeInstance.current.hexBinPointsData();
-          if (Array.isArray(data)) globeInstance.current.hexBinPointsData(data.slice());
-
-          if (uniquePoints.length > 1) {
-            if (window.openHexCluster) {
-              window.openHexCluster(uniquePoints);
-            }
-            const focus = uniquePoints[0];
-            const isMobile = window.innerWidth <= 640;
-            const currentAlt = globeInstance.current.pointOfView().altitude;
-            globeInstance.current.pointOfView({
-              lat: focus.lat - (isMobile ? 10 : 8),
-              lng: focus.lng,
-              altitude: Math.min(currentAlt, 1.15)
-            }, 800);
-            return;
-          }
-
-          const post = uniquePoints[0];
-          isZooming.current = true;
-          if (post && post.id) {
-            setSelectedId(post.id);
-            handleTimelineClick(post);
-          }
-
-          const isMobile = window.innerWidth <= 640;
-          globeInstance.current.pointOfView({
-            lat: post.lat - (isMobile ? 8 : 12),
-            lng: post.lng,
-            altitude: isMobile ? 0.65 : 0.7
-          }, 1200);
-
-          waitForZoom(1200).then(() => {
-            if (window.showMomentCard) {
-              window.showMomentCard(post);
-            }
-            isZooming.current = false;
-          });
-        } catch (error) {
-          isZooming.current = false;
-        }
-      });
-
       const globeContainer = document.getElementById('globeViz');
       const preventScroll = (event) => {
         event.preventDefault();
@@ -1232,6 +1104,13 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
 
       return () => {
         atlasDisposed = true;
+        resumeTimelineGlobe();
+        delete window.atlasResumeTimelineGlobe;
+        window.removeEventListener('wip-timeline-motion-start',onTimelineMotionStart);
+        window.removeEventListener('wip-timeline-motion-end',onTimelineMotionEnd);
+        window.removeEventListener('wip-timeline-expanded',onTimelineExpanded);
+        document.removeEventListener('pointerdown',onMapInput,true);
+        document.removeEventListener('wheel',onMapInput,true);
         const labelState=atlasLabelsRef.current;
         labelState.ready=false;
         if(labelState.timer!==null){clearTimeout(labelState.timer);labelState.timer=null;}
@@ -1267,6 +1146,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       const el = document.getElementById('globeViz');
       if (!globeInstance.current || !el) return;
       try {
+        window.atlasResumeTimelineGlobe?.();
         window.applyGlobePixelRatio(globeInstance.current, el);
         const g = globeInstance.current;
         if (typeof g.render === 'function') {
@@ -1288,15 +1168,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
   }, []);
 
-  // Apply highlight to selected hex and update rings
+  // Photo pin selection and the existing geographic ripple.
   React.useEffect(() => {
     selectedIdRef.current = selectedId;
-    if (selectedId) {
-      highlightedPointIdsRef.current = new Set([selectedId]);
-    } else if (!hexClusterRef.current) {
-      highlightedPointIdsRef.current = new Set();
-    }
-    refreshHexColors();
 
     document.querySelectorAll('.globe-photo-pin').forEach(function(el) {
       const ids = (el.dataset.ids || el.dataset.id || '').split(',');
@@ -1331,22 +1205,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       return tagMatch && yearMatch;
     });
     if (globeInstance.current) {
-      const hexBinData = filteredPosts.map(post => ({
-        lat: post.location.lat,
-        lng: post.location.lng,
-        weight: post.stayDuration,
-        label: post.location.name,
-        fullLink: post.fullLink,
-        snippet: post.snippet,
-        title: post.title,
-        stayDuration: post.stayDuration,
-        id: post.id,
-        date: post.date,
-        image: post.image,
-        imageAlt: post.imageAlt
-      }));
-
-      globeInstance.current.hexBinPointsData(hexBinData);
       pinLodRef.current.posts = filteredPosts;
       pinLodRef.current.radius = null;
       onZoomHandler();
@@ -1357,7 +1215,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     setSelectedId(null);
     setPopoverContent(null);
     setHexCluster(null);
-    highlightedPointIdsRef.current = new Set();
     if (globeInstance.current) {
       globeInstance.current.ringsData([]); // Clear rings when filters change
     }
@@ -1697,7 +1554,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     if (!m) return;
     setHexCluster(null);
     const full = (window.momentsInTime || []).find(x => x.id === m.id) || m;
-    highlightedPointIdsRef.current = new Set([full.id]);
     showMomentCard(full);
     if (!globeInstance.current) return;
     isZooming.current = true;
@@ -1718,10 +1574,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const closeHexCluster = () => {
     hexClusterRef.current = null;
     setHexCluster(null);
-    if (!selectedIdRef.current) {
-      highlightedPointIdsRef.current = new Set();
-      refreshHexColors();
-    }
     onZoomHandler();
   };
 
