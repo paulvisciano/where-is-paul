@@ -253,86 +253,172 @@ window.atlasMomentCameraTarget = (post,pov) => {
   return {lat:Math.max(-89.9,Math.min(89.9,lat)),lng:((lng+180)%360+360)%360-180,altitude};
 };
 
-window.atlasPinLocationLabel = name => String(name||'').split(',')[0].trim();
-window.buildGlobePhotoPins = (posts, radiusKm = 0) => {
-  const groups = new Map();
-  (posts || []).forEach(function(post) {
-    if (!post || !post.location) return;
-    const lat = Number(post.location.lat), lng = Number(post.location.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    // Never combine distinct coordinates simply because labels happen to match.
-    const key = lat.toFixed(3) + ',' + lng.toFixed(3);
-    const bucket = groups.get(key);
-    if (bucket) bucket.push(post);
-    else groups.set(key, [post]);
-  });
-  // At overview zooms, merge nearby location groups rather than stack
-  // dozens of photos on the same small area. The anchor is a real moment.
-  const geographicGroups = [];
-  const distanceKm = (a, b) => {
-    const rad = Math.PI / 180;
-    const dLat = (a.lat - b.lat) * rad, dLng = (a.lng - b.lng) * rad;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
-    return 12742 * Math.asin(Math.min(1, Math.sqrt(Math.max(0, h))));
-  };
-  Array.from(groups.values()).sort((a,b) => b.length - a.length).forEach(group => {
-    const anchor = group[group.length - 1].location;
-    const existing = radiusKm > 0 && geographicGroups.find(g => distanceKm(g.anchor, anchor) <= radiusKm);
-    if (existing) existing.posts.push(...group);
-    else geographicGroups.push({anchor, posts: group.slice()});
-  });
-  const pins = [];
-  geographicGroups.forEach(function(cluster) {
-    const group = cluster.posts;
-    const sorted = group.slice().sort(function(a, b) {
-      return new Date(b.date) - new Date(a.date);
-    });
-    let chosen = null;
-    let image = null;
-    const representatives = sorted.slice().sort((a,b) =>
-      distanceKm(a.location, cluster.anchor) - distanceKm(b.location, cluster.anchor));
-    for (const candidate of representatives) {
-      image = window.resolveGlobeImage(candidate);
-      if (image) { chosen = candidate; break; }
+// Country-aware photo pin hierarchy. Legacy location names are normalized here;
+
+// new moments may supply an ISO alpha-2 location.countryCode directly.
+
+window.ATLAS_PIN_COUNTRIES = {"BG":"Bulgaria","US":"United States","CO":"Colombia","LB":"Lebanon","GR":"Greece","ES":"Spain","AE":"United Arab Emirates","MX":"Mexico","BR":"Brazil","PH":"Philippines","TH":"Thailand","ID":"Indonesia","TR":"Turkey","JO":"Jordan","PT":"Portugal","SG":"Singapore","VN":"Vietnam"};
+
+window.ATLAS_US_STATES = new Set("alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|district of columbia|usa|us|u.s.|united states of america".split('|'));
+
+window.atlasPinCountry = function atlasPinCountry(location) {
+  const names=window.ATLAS_PIN_COUNTRIES;
+  const name=String(location?.name||'').trim();
+  const last=name.split(',').pop().trim().toLowerCase();
+  let code=String(location?.countryCode||location?.country_code||'').toUpperCase();
+  const explicit=String(location?.country||'').trim();
+  if(!/^[A-Z]{2}$/.test(code)){
+    const match=Object.keys(names).find(key=>[last,explicit.toLowerCase()].includes(names[key].toLowerCase()));
+    code=match||(/^[a-z]{2}$/i.test(explicit)?explicit.toUpperCase():'');
+  }
+  if(!code){
+    if(last==='bali'||last==='indonesia')code='ID';
+    else if(last==='türkiye'||last==='turkiye')code='TR';
+    else if(last==='uae')code='AE';
+    else if(window.ATLAS_US_STATES.has(last)||name==='Miami International Airport')code='US';
+  }
+  if(!code)return null;
+  let country=names[code]||explicit;
+  if(!country||country.length===2){
+    try{country=new Intl.DisplayNames(['en'],{type:'region'}).of(code);}catch(e){country=code;}
+  }
+  return {code,name:country,flag:Array.from(code,c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')};
+};
+
+window.atlasPinLocationLabel = function atlasPinLocationLabel(name) {
+  const label=String(name||'').split(',')[0].trim();
+  return ({'Davao':'Davao City','Siargao (General Luna)':'Siargao','Miami International Airport':'Miami'})[label]||label;
+};
+
+window.atlasPinTier = function atlasPinTier(altitude,previous) {
+  // Use different enter/exit thresholds so pinch gestures cannot flicker
+  // between country and city layers near the boundary.
+  if(altitude>=(previous==='country'?0.76:0.96))return 'country';
+  return 'city';
+};
+
+window.atlasPinDistance = function atlasPinDistance(a,b){
+  const rad=Math.PI/180,dLat=(a.lat-b.lat)*rad,dLng=(a.lng-b.lng)*rad;
+  const h=Math.sin(dLat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)**2;
+  return 12742*Math.asin(Math.min(1,Math.sqrt(Math.max(0,h))));
+};
+
+window.atlasPinCenter = function atlasPinCenter(locations) {
+  const rad=Math.PI/180;
+  let x=0,y=0,z=0;
+  for(const loc of locations){
+    const lat=Number(loc.lat)*rad,lng=Number(loc.lng)*rad;
+    x+=Math.cos(lat)*Math.cos(lng);y+=Math.cos(lat)*Math.sin(lng);z+=Math.sin(lat);
+  }
+  if(Math.hypot(x,y,z)<1e-8)return {lat:Number(locations[0].lat),lng:Number(locations[0].lng)};
+  return {lat:Math.atan2(z,Math.hypot(x,y))/rad,lng:Math.atan2(y,x)/rad};
+};
+
+window.atlasCountryCameraTarget = function atlasCountryCameraTarget(pin,aspect=1) {
+  const spread=(pin.spreadKm||0)/6371;
+  const fit=spread*(aspect<.8?5.5:3.3);
+  // A single-city country still drills down to the city. Compact countries
+  // zoom more deeply than continental countries.
+  const altitude=pin.cityCount>1?Math.max(.035,Math.min(.67,fit)):.18;
+  return {...pin.focus,altitude};
+};
+
+window.buildGlobePhotoPins = function buildGlobePhotoPins(posts,tier='city') {
+  const groups=new Map();
+  for(const post of posts||[]){
+    const loc=post?.location;
+    if(!loc||loc.lat==null||loc.lng==null||!Number.isFinite(Number(loc.lat))||!Number.isFinite(Number(loc.lng)))continue;
+    const country=window.atlasPinCountry(loc);
+    const city=window.atlasPinLocationLabel(loc.name);
+    const coordinate=Number(loc.lat).toFixed(3)+','+Number(loc.lng).toFixed(3);
+    const cityKey=(country?.code||String(loc.name||'').split(',').pop().trim().toLowerCase())+':'+(city?city.toLowerCase():coordinate);
+    // Unknown countries remain separate city pins rather than merging into a
+    // misleading country. The city tier never merges across national borders.
+    const isCountry=tier==='country'&&!!country;
+    const key=isCountry?'country:'+country.code:'city:'+cityKey;
+    if(!groups.has(key))groups.set(key,{posts:[],country,city,isCountry,locations:new Map()});
+    const group=groups.get(key);
+    group.posts.push(post);
+    if(!group.locations.has(cityKey))group.locations.set(cityKey,loc);
+  }
+  const pins=[];
+  for(const [key,group] of groups){
+    const sorted=group.posts.slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const locations=Array.from(group.locations.values());
+    const focus=window.atlasPinCenter(locations);
+    // The pin tip remains attached to an actual visited place. Use the
+    // nearest visited city to the country center as its stable anchor.
+    const anchor=locations.slice().sort((a,b)=>window.atlasPinDistance(a,focus)-window.atlasPinDistance(b,focus))[0];
+    let chosen=sorted[0],image=null;
+    for(const candidate of sorted){
+      const candidateImage=window.resolveGlobeImage(candidate);
+      if(candidateImage){chosen=candidate;image=candidateImage;break;}
     }
-    if (!chosen) chosen = representatives[0];
-    if (!chosen) return;
+    const label=group.isCountry?group.country.name:group.city;
     pins.push({
-      lat: chosen.location.lat,
-      lng: chosen.location.lng,
-      id: chosen.id,
-      image: image,
-      title: chosen.title || chosen.timelineHighlight || '',
-      anchorLocation: chosen.location.name || '',
-      locationLabel: window.atlasPinLocationLabel(chosen.location.name),
-      locationName: new Set(sorted.map(p => p.location.name)).size > 1
-        ? new Set(sorted.map(p => p.location.name)).size + ' nearby places'
-        : chosen.location.name || '',
-      count: sorted.length,
-      stayDays: window.atlasStayDays(sorted),
-      ids: sorted.map(function(p) { return p.id; }),
-      moments: sorted.map(function(p) {
-        return {
-          id: p.id,
-          image: window.resolveGlobeImage(p),
-          title: p.title || p.timelineHighlight || '',
-          date: p.date
-        };
-      }).filter(function(m) { return !!m.image; })
+      key,lat:Number(anchor.lat),lng:Number(anchor.lng),id:chosen.id,image,
+      title:chosen.title||chosen.timelineHighlight||'',
+      anchorLocation:group.isCountry?label:anchor.name||label,
+      locationLabel:label,locationName:group.isCountry?label:anchor.name||label,
+      isCountry:group.isCountry,countryCode:group.country?.code||'',
+      flag:group.isCountry?group.country.flag:'',
+      cityCount:locations.length,focus,
+      spreadKm:Math.max(...locations.map(loc=>window.atlasPinDistance(loc,focus))),
+      count:sorted.length,stayDays:window.atlasStayDays(sorted),ids:sorted.map(p=>p.id),
+      moments:sorted.map(p=>({id:p.id,image:window.resolveGlobeImage(p),title:p.title||p.timelineHighlight||'',date:p.date})).filter(m=>!!m.image)
     });
-  });
+  }
   return pins;
+};
+
+window.atlasPhotoPinSize = function atlasPhotoPinSize(pin,mobile,altitude){
+  return pin.isCountry?(altitude>1.95?(mobile?64:62):(mobile?74:72)):
+    altitude>.3?(mobile?61:56):(mobile?72:66);
+};
+
+window.atlasLayoutPhotoPins = function atlasLayoutPhotoPins(items,width,height,obstacles=[]){
+  const occupied=obstacles.slice(),results=[];
+  const area=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  const ordered=items.slice().sort((a,b)=>Number(!!b.selected)-Number(!!a.selected)||b.count-a.count||String(a.key).localeCompare(String(b.key)));
+  for(const item of ordered){
+    const {x,y,size,label}=item;
+    const half=Math.max(size/2+10,Math.min(88,(label||'').length*3.3+10));
+    const head=size+24,bottom=23;
+    let best=null;
+    // Search nearby screen space; a short leader line preserves the
+    // true geographic anchor whenever a pin has to move.
+    const step=Math.max(23,Math.round(size*.45));
+    const candidates=[{dx:0,dy:0}];
+    for(let ring=1;ring<=4;ring++){
+      for(let iy=-ring;iy<=ring;iy++)for(let ix=-ring;ix<=ring;ix++){
+        if(Math.max(Math.abs(ix),Math.abs(iy))!==ring)continue;
+        candidates.push({dx:ix*step,dy:iy*step});
+      }
+    }
+    candidates.sort((a,b)=>Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy)||a.dy-b.dy||a.dx-b.dx);
+    for(const {dx,dy} of candidates){
+      const box={left:x+dx-half,right:x+dx+half,top:y+dy-head,bottom:y+dy+bottom};
+      const outside=Math.max(0,6-box.left)+Math.max(0,box.right-width+6)+Math.max(0,box.top<58?58-box.top:0)+Math.max(0,box.bottom-height+8);
+      const overlap=occupied.reduce((n,other)=>n+area(box,other),0);
+      const score=outside*2000+overlap*8+Math.hypot(dx,dy);
+      if(!best||score<best.score)best={key:item.key,dx,dy,box,score};
+      if(!outside&&!overlap)break;
+    }
+    if(best){occupied.push(best.box);results.push(best);}
+  }
+  return results;
 };
 
 window.createGlobePhotoPin = (d) => {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = 'globe-photo-pin' + (d.selected ? ' is-selected' : '');
+  el.className = 'globe-photo-pin' + (d.isCountry ? ' is-country' : '') + (d.selected ? ' is-selected' : '');
+  d.element=el;
   el.dataset.id = d.id || '';
   el.dataset.ids = (d.ids || []).join(',');
   const stay = window.atlasCompactStay(d.stayDays);
   const exactStay = d.stayDays ? d.stayDays + (d.stayDays === 1 ? ' recorded day' : ' recorded days') : '';
-  const description = [d.anchorLocation || d.locationName, exactStay, d.count > 1 ? d.count + ' moments' : d.title].filter(Boolean);
+  const description = [d.anchorLocation || d.locationName, exactStay, d.isCountry ? d.cityCount + (d.cityCount===1?' city':' cities') : '', d.count > 1 ? d.count + ' moments' : d.title, d.isCountry?'Zoom to cities':''].filter(Boolean);
   el.setAttribute('aria-label', description.join(', '));
   el.title = description.join(' · ');
   if (d.stayDays) {
@@ -358,6 +444,17 @@ window.createGlobePhotoPin = (d) => {
     img.addEventListener('error',fallback,{once:true});inner.appendChild(img);
   } else fallback();
   face.appendChild(inner);
+  if(d.flag){
+    const flag=document.createElement('span');
+    flag.className='atlas-pin-flag';
+    flag.textContent=d.flag;flag.setAttribute('aria-hidden','true');
+    face.appendChild(flag);
+  }
+  const leader=document.createElement('span');
+  leader.className='atlas-pin-leader';
+  leader.setAttribute('aria-hidden','true');el.appendChild(leader);
+  const anchorDot=document.createElement('span');
+  anchorDot.className='atlas-pin-anchor-dot';anchorDot.setAttribute('aria-hidden','true');el.appendChild(anchorDot);
   const tail = document.createElement('span');
   tail.className = 'atlas-pin-tail';
   tail.setAttribute('aria-hidden','true');
@@ -610,7 +707,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   selectedIdRef.current = selectedId;
   const timelineBusyRef = React.useRef(false);
   const timelineOpenRef = React.useRef(false);
-  const pinLodRef = React.useRef({ radius: null, posts: [], pins: [] });
+  const pinLodRef = React.useRef({ tier: null, posts: [], pins: [] });
   const atlasDetailRef=React.useRef(null);
   const atlasQualityRef=React.useRef(null);
   const atlasLabelsRef = React.useRef({ ready:false, countries:[], cityIndex:null, citiesRequested:false, tier:-1, candidates:[], lastUpdate:0, timer:null, overlay:null, nodes:[] });
@@ -845,7 +942,6 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const candidates=tier>=5?[...cityCandidates,...state.candidates]:[...state.candidates,...cityCandidates];
     const project=(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt);
     const mobile=document.documentElement.classList.contains('touch-ui');
-    const half=mobile?39:34,head=mobile?83:71;
     const horizon=1/(1+Math.max(.01,pov.altitude));
     const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:268}]:[];
     const footer = document.querySelector('.wip-footer');
@@ -855,14 +951,41 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       const top = visibleTop - viz.getBoundingClientRect().top;
       if (top > 0 && top < viz.clientHeight) reserved.push({left:0,right:viz.clientWidth,top,bottom:viz.clientHeight});
     }
-    // Exclude the actual projected footprint of every visible photo pin.
+    // Layout visible avatars in screen space without changing their geographic
+    // coordinates. This also reserves their actual enlarged footprint for labels.
+    const vizRect=viz.getBoundingClientRect();
+    const tools=document.querySelector('.atlas-globe-tools');
+    if(tools){
+      const r=tools.getBoundingClientRect();
+      if(r.width&&r.height)reserved.push({left:r.left-vizRect.left-5,right:r.right-vizRect.left+5,top:r.top-vizRect.top-5,bottom:r.bottom-vizRect.top+5});
+    }
+    const visiblePins=[];
+    const resetPin=pin=>{
+      const el=pin.element;if(!el)return;
+      if(el.classList.contains('is-displaced'))el.classList.remove('is-displaced');
+      el.style.removeProperty('--atlas-pin-offset-x');el.style.removeProperty('--atlas-pin-offset-y');
+    };
     for(const pin of pinLodRef.current.pins){
-      if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015)continue;
+      if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015){resetPin(pin);continue;}
       const p=project(pin.lat,pin.lng,.0018);
-      if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){
-        const labelHalf=Math.min(72,Math.max(half,(pin.locationLabel||'').length*3.5+9));
-        reserved.push({left:p.x-labelHalf,right:p.x+labelHalf,top:p.y-head,bottom:p.y+24});
-      }
+      if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>viz.clientWidth||p.y<0||p.y>viz.clientHeight){resetPin(pin);continue;}
+      const size=window.atlasPhotoPinSize(pin,mobile,pov.altitude);
+      if(pin.element&&pin.element.style.getPropertyValue('--atlas-pin-size')!==size+'px')pin.element.style.setProperty('--atlas-pin-size',size+'px');
+      visiblePins.push({key:pin.key,x:p.x,y:p.y,size,label:pin.locationLabel,count:pin.count,selected:!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current)});
+    }
+    const layout=window.atlasLayoutPhotoPins(visiblePins,viz.clientWidth,viz.clientHeight,reserved);
+    const pinsByKey=new Map(pinLodRef.current.pins.map(pin=>[pin.key,pin]));
+    for(const item of layout){
+      reserved.push(item.box);
+      const el=pinsByKey.get(item.key)?.element;if(!el)continue;
+      const dx=Math.round(item.dx),dy=Math.round(item.dy),moved=!!(dx||dy);
+      const key=dx+','+dy;
+      if(el.dataset.layoutOffset===key&&el.classList.contains('is-displaced')===moved)continue;
+      el.dataset.layoutOffset=key;
+      el.style.setProperty('--atlas-pin-offset-x',dx+'px');el.style.setProperty('--atlas-pin-offset-y',dy+'px');
+      el.style.setProperty('--atlas-pin-leader-length',Math.hypot(dx,dy)+'px');
+      el.style.setProperty('--atlas-pin-leader-angle',Math.atan2(dy,dx)+'rad');
+      el.classList.toggle('is-displaced',moved);
     }
     const selected=window.selectAtlasCountryLabels(candidates,pov,project,viz.clientWidth,viz.clientHeight,tier,reserved);
     for(let i=0;i<state.nodes.length;i++){
@@ -881,25 +1004,24 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     if (!globeInstance.current) return;
 
     const altitude = globeInstance.current.pointOfView().altitude;
-    // Hysteresis prevents repeated rebuilding while zooming around a threshold.
-    const previousRadius = pinLodRef.current.radius;
-    const radius = altitude >= (previousRadius === 250 ? 1.8 : 2.0) ? 250
-      : altitude >= (previousRadius === 90 ? 1.15 : 1.35) ? 90 : 0;
-    if (radius !== previousRadius) {
-      pinLodRef.current.radius = radius;
-      const pins = window.buildGlobePhotoPins(pinLodRef.current.posts, radius);
-      pins.forEach(pin => { pin.selected = !!selectedIdRef.current && pin.ids.includes(selectedIdRef.current); });
+    const previousTier = pinLodRef.current.tier;
+    const tier = window.atlasPinTier(altitude,previousTier);
+    const viz = document.getElementById('globeViz');
+    if(viz){
+      const sizeTier=altitude>1.95?'world':altitude>.3?'regional':'close';
+      if(viz.dataset.pinSizeTier!==sizeTier)viz.dataset.pinSizeTier=sizeTier;
+    }
+    if(tier!==previousTier){
+      pinLodRef.current.tier=tier;
+      const pins=window.buildGlobePhotoPins(pinLodRef.current.posts,tier);
+      pins.forEach(pin=>{pin.selected=!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current);});
       pinLodRef.current.pins=pins;
       globeInstance.current.htmlElementsData(pins);
+      setPinGallery(null);
     }
     const canRotate = altitude > 2.0 && !timelineBusyRef.current && !timelineOpenRef.current && !isZooming.current && !selectedIdRef.current && !hexClusterRef.current;
     const controls=globeInstance.current.controls();
     if(controls.autoRotate!==canRotate)controls.autoRotate=canRotate;
-
-    // CSS2D markers are already constant screen size. Use a CSS variable
-    // for a modest overview reduction, inherited by newly-created pins.
-    const viz = document.getElementById('globeViz');
-    if(viz){const scale=altitude>2?'0.9':'1';if(viz.style.getPropertyValue('--atlas-pin-scale')!==scale)viz.style.setProperty('--atlas-pin-scale',scale);}
     if(atlasDetailRef.current)atlasDetailRef.current.schedule(globeInstance.current.pointOfView());
     if(atlasQualityRef.current)atlasQualityRef.current.onZoom(altitude);
     refreshAtlasLabels();
@@ -1230,7 +1352,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     });
     if (globeInstance.current) {
       pinLodRef.current.posts = filteredPosts;
-      pinLodRef.current.radius = null;
+      pinLodRef.current.tier = null;
       onZoomHandler();
     }
   }, [selectedTag, selectedYear]);
@@ -1712,6 +1834,15 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   };
   window.handleGlobePhotoClick = (d) => {
     if (!d) return;
+    if(d.isCountry&&globeInstance.current){
+      const g=globeInstance.current,viz=document.getElementById('globeViz');
+      const aspect=viz&&viz.clientHeight?viz.clientWidth/viz.clientHeight:1;
+      window.atlasResumeTimelineGlobe?.();
+      setPinGallery(null);setPopoverContent(null);setHexCluster(null);
+      g.controls().autoRotate=false;
+      g.pointOfView(window.atlasCountryCameraTarget(d,aspect),800);
+      return;
+    }
     const ids = d.ids && d.ids.length ? d.ids : (d.id ? [d.id] : []);
     const points = (window.momentsInTime || []).filter(function(m) {
       return ids.indexOf(m.id) >= 0;

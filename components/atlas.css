@@ -693,3 +693,43 @@ html.touch-ui .tl-year__label{color:#eac585;font:650 11px/1 var(--font-mono)}
 @media(prefers-reduced-motion:reduce){
  html.touch-ui .atlas-story-drawer{transition:none}
 }
+
+
+/* Country-to-city photo markers. Larger faces use the space freed by grouping.
+   The pin's outer CSS2D anchor is unchanged, even when the face is decluttered. */
+.globe-photo-pin{--atlas-pin-size:56px;--atlas-pin-scale:1}
+.touch-ui .globe-photo-pin{--atlas-pin-size:61px}
+.globe-photo-pin.is-country{--atlas-pin-size:72px}
+.touch-ui .globe-photo-pin.is-country{--atlas-pin-size:74px}
+#globeViz[data-pin-size-tier="world"] .globe-photo-pin.is-country{--atlas-pin-size:62px}
+html.touch-ui #globeViz[data-pin-size-tier="world"] .globe-photo-pin.is-country{--atlas-pin-size:64px}
+#globeViz[data-pin-size-tier="close"] .globe-photo-pin:not(.is-country){--atlas-pin-size:66px}
+html.touch-ui #globeViz[data-pin-size-tier="close"] .globe-photo-pin:not(.is-country){--atlas-pin-size:72px}
+.globe-photo-pin-face{
+  transform:translate(calc(-50% + var(--atlas-pin-offset-x,0px)),calc(-100% + var(--atlas-pin-offset-y,0px)));
+  transform-origin:50% 100%;
+}
+.globe-photo-pin.is-country .globe-photo-pin-inner{border-width:2.5px}
+.atlas-pin-flag{
+  position:absolute;top:-4px;right:-5px;z-index:5;
+  display:grid;place-items:center;min-width:25px;height:22px;padding:0 3px;box-sizing:border-box;
+  border-radius:7px;border:1px solid #f5ce86;background:#08131ff2;
+  font:17px/1 "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif;
+  box-shadow:0 2px 6px #0009;pointer-events:none;
+}
+.globe-photo-pin.is-country .atlas-pin-location{
+  font-size:12px;font-weight:700;max-width:160px;background:#071019e6;
+  padding:3px 6px;border:1px solid #f4c67d44;
+}
+.globe-photo-pin .globe-photo-pin-count{z-index:5}
+.atlas-pin-leader,.atlas-pin-anchor-dot{display:none;pointer-events:none;position:absolute;left:0;top:0}
+.globe-photo-pin.is-displaced .atlas-pin-leader{
+  display:block;height:1.5px;width:var(--atlas-pin-leader-length,0px);
+  background:linear-gradient(90deg,#f9cd809c,#f9cd80e6);
+  transform:translateY(-50%) rotate(var(--atlas-pin-leader-angle,0rad));transform-origin:0 50%;
+  box-shadow:0 0 3px #000a;
+}
+.globe-photo-pin.is-displaced .atlas-pin-anchor-dot{
+  display:block;width:5px;height:5px;border:1px solid #ffe2a3;border-radius:50%;
+  background:#ffcf76;transform:translate(-50%,-50%);box-shadow:0 0 4px #000a;
+}
