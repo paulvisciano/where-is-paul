@@ -2,7 +2,7 @@
    cartographic points from the source dataset, never synthetic locations. */
 (function(){
   const RAD=Math.PI/180,CELL=10;
-  window.ATLAS_MIN_ALTITUDE=.006;
+  window.ATLAS_MIN_ALTITUDE=.065;
   window.ATLAS_MAX_ALTITUDE=3.5;
   window.atlasClampAltitude=value=>Math.max(window.ATLAS_MIN_ALTITUDE,Math.min(window.ATLAS_MAX_ALTITUDE,value));
   window.atlasNextZoomAltitude=value=>window.atlasClampAltitude(value*.52);

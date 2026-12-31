@@ -77,7 +77,7 @@
   };
   window.atlasSatelliteUrl=tile=>'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless/default/WGS84/'+tile.z+'/'+tile.row+'/'+tile.col+'.jpg';
 
-  window.createAtlasDetailLayer=(g,viz,onTerrainChanged)=>{
+  window.createAtlasDetailLayer=(g,viz)=>{
     if(!g||typeof g.tilesData!=='function'||!viz)return null;
     const mobile=document.documentElement.classList.contains('touch-ui');
     const memory=navigator.deviceMemory||4;
@@ -85,9 +85,6 @@
     const concurrency=mobile?4:6;
     const based=path=>window.withBase?window.withBase(path):path;
     const terrain=window.createAtlasTerrainProcessor?.({based,mobile,memory});
-    const terrainMeshes=typeof g.customLayerData==='function'&&typeof window.createAtlasTerrainMesh==='function';
-    const radius=g.getGlobeRadius();
-    if(terrainMeshes)g.customThreeObject(d=>d.mesh).customThreeObjectUpdate(()=>{});
     let terrainJobs=0;
     const terrainLimit=mobile?(memory<=2?1:2):3;
     const root=based('/assets/atlas-detail-v4/').replace(/\/$/,'')+'/';
@@ -115,19 +112,7 @@
       credit.hidden=!values.some(t=>t.remote);
       terrainCredit.hidden=!values.some(t=>t.terrainState==='ready');
     }
-    const disposeTile=tile=>{
-      tile?.meshData?.mesh?.geometry?.dispose();
-      if(tile?.material){if(tile.material.map)tile.material.map.dispose();tile.material.dispose();}
-    };
-    function surfaceAltitude(lat,lng){
-      let best=null;
-      for(const tile of active.values()){
-        if(!tile.heightAt)continue;
-        const h=tile.heightAt(lat,lng);
-        if(h!==null&&(!best||tile.z>best.z||(tile.z===best.z&&tile.terrainState==='ready')))best={z:tile.z,h};
-      }
-      return best?.h??null;
-    }
+    const disposeTile=tile=>{if(tile?.material){if(tile.material.map)tile.material.map.dispose();tile.material.dispose();}};
     function remove(id){const tile=active.get(id);if(tile){active.delete(id);retired.push(tile);}}
     function trim(){
       const complete=Array.from(wanted.values()).filter(t=>t.remote).every(t=>active.has(t.id));
@@ -140,11 +125,8 @@
       if(suspended||frame!==null)return;
       frame=requestAnimationFrame(()=>{
         frame=null;if(disposed||suspended)return;
-        const values=Array.from(active.values());
-        g.tilesData(values.filter(t=>!t.meshData));
-        if(terrainMeshes)g.customLayerData(values.filter(t=>t.meshData).map(t=>t.meshData));
+        g.tilesData(Array.from(active.values()));
         updateCredits();
-        onTerrainChanged?.();
         const old=retired;retired=[];old.forEach(disposeTile);
       });
     }
@@ -155,18 +137,12 @@
         if(!tile.remote||!tile.terrainCanvas||tile.terrainState||!wanted.has(tile.id))continue;
         tile.terrainState='loading';terrainJobs++;
         const current=()=>!disposed&&active.get(tile.id)===tile&&wanted.has(tile.id);
-        terrain.relief(tile.terrainCanvas,tile,current).then(relief=>{
+        terrain.relief(tile.terrainCanvas,tile,current).then(applied=>{
           if(active.get(tile.id)!==tile||disposed)return;
-          if(relief){
-            if(tile.meshData&&relief.sample){
-              const elevated=window.createAtlasTerrainMesh(tile,tile.material,mobile,radius,relief.sample);
-              const mesh=tile.meshData.mesh,oldGeometry=mesh.geometry;
-              mesh.geometry=elevated.mesh.geometry;
-              oldGeometry.dispose();tile.heightAt=elevated.heightAt;
-            }
+          if(applied){
             tile.terrainState='ready';
             tile.material.map.needsUpdate=true;
-            updateCredits();onTerrainChanged?.();
+            updateCredits();
           }else tile.terrainState=current()?'unavailable':null;
         }).catch(()=>{if(active.get(tile.id)===tile)tile.terrainState='unavailable';}).finally(()=>{
           terrainJobs--;pumpTerrain();
@@ -193,16 +169,7 @@
           const renderer=g.renderer&&g.renderer();
           if(renderer?.capabilities)texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
           const material=new THREE.MeshBasicMaterial({map:texture,color:0xffffff,toneMapped:false});
-          const record={...wanted.get(id),material,terrainCanvas,terrainState:null};
-          // Remote imagery starts as a curved mesh and upgrades in place
-          // when DEM arrives; native imagery remains the fallback underneath.
-          if(record.remote&&terrainMeshes){
-            try{
-              const flat=window.createAtlasTerrainMesh(record,material,mobile,radius,null);
-              record.meshData={mesh:flat.mesh};record.heightAt=flat.heightAt;
-            }catch(e){console.warn('Atlas terrain mesh unavailable:',e);}
-          }
-          active.set(id,record);
+          active.set(id,{...wanted.get(id),material,terrainCanvas,terrainState:null});
           failed.delete(id);trim();publish();pump();pumpTerrain();
         };
         const fail=()=>{pending.delete(id);failed.set(id,Date.now()+60000);pump();};
@@ -224,8 +191,7 @@
       let satellite=[];
       if(satelliteEnabled&&typeof g.toGlobeCoords==='function'){
         const hits=[];
-        const samples=viz.dataset.terrainTilt==='true'?[0,.25,.5,.75,1]:[0,.5,1];
-        for(const y of samples)for(const x of samples){
+        for(const y of [0,.5,1])for(const x of [0,.5,1]){
           try{const hit=g.toGlobeCoords(Math.max(1,Math.min(w-1,x*w)),Math.max(1,Math.min(h-1,y*h)));if(hit)hits.push(hit);}catch(_){}
         }
         const renderer=g.renderer&&g.renderer();
@@ -247,7 +213,7 @@
       if(disposed||!data.available||!Number.isInteger(data.cols)||!Number.isInteger(data.rows)||data.cols!==data.rows*2)return;
       manifest=data;if(latest)schedule(latest);
     }).catch(()=>{});
-    return {schedule,surfaceAltitude,setSuspended(value){
+    return {schedule,setSuspended(value){
       if(disposed||suspended===!!value)return;
       suspended=!!value;
       if(suspended){
@@ -259,7 +225,7 @@
       }
     },dispose(){
       disposed=true;if(timer!==null)clearTimeout(timer);if(frame!==null)cancelAnimationFrame(frame);
-      terrain?.dispose();g.tilesData([]);if(terrainMeshes)g.customLayerData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();credit.remove();
+      terrain?.dispose();g.tilesData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();credit.remove();
     }};
   };
 })();

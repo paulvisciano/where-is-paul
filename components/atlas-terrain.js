@@ -1,4 +1,4 @@
-/* Elevation-driven relief for close satellite tiles. Mapzen Terrarium (EPSG:3857) is resampled into the existing WGS84 tile grid. The sampled DEM drives both shading and mesh elevation. */
+/* Elevation-driven relief for close satellite tiles. Mapzen Terrarium (EPSG:3857) is resampled into the existing WGS84 tile grid. No extra globe meshes or draw calls. */
 (function installAtlasTerrain(root){
   'use strict';
   const SIZE=256,RAD=Math.PI/180,EARTH=6371008.8,MAX_LAT=85.05112878;
@@ -168,16 +168,7 @@
       if(!ctx)return false;
       const data=ctx.getImageData(0,0,w,h);
       applyShading(data.data,w,h,grid,plan);ctx.putImageData(data,0,0);
-      // Vertex samples share the same resampled DEM and halo as the texture.
-      return {sample(lat,lng){
-        const center=plan.west+w*plan.dx/2;
-        const longitude=center+wrap(lng-center+180,360)-180;
-        const x=clamp((longitude-plan.west)/plan.dx+.5,0,w+1),y=clamp((plan.north-lat)/plan.dy+.5,0,h+1);
-        if(Math.abs(lat)>MAX_LAT)return 0;
-        const i=Math.min(w,Math.floor(x)),j=Math.min(h,Math.floor(y)),fx=x-i,fy=y-j,stride=w+2,k=j*stride+i;
-        const a=grid[k],b=grid[k+1],c=grid[k+stride],d=grid[k+stride+1];
-        return (a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
-      }};
+      return true;
     }
     return {grade,relief,dispose(){disposed=true;cache.clear();while(requests.length)requests.shift().reject(Error('Terrain disposed'));}};
   };
