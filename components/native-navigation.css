@@ -63,7 +63,9 @@
     margin:0;padding:0;border:0;object-fit:fill;transform-origin:0 0;
     will-change:transform,opacity;pointer-events:none;
   }
-  .wip-native-moving{pointer-events:none}
+  /* Keep the full-screen layer as an input shield during a morph. */
+  .wip-native-moving{pointer-events:auto}
+  .wip-native-moving .popover-reveal{pointer-events:none}
   .wip-native-edge-active .popover-reveal{transform:translate3d(var(--wip-edge-x,0px),0,0)!important;will-change:transform}
   .popover-reveal .popover-content.is-in-right,.popover-reveal .popover-content.is-in-left{animation:none}
   .filter-topbar button,.atlas-globe-tools button,.filter-drawer button,.hex-cluster-sheet button,

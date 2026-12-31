@@ -72,7 +72,7 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
 
   return React.createElement(
     'div',
-    { className: 'popover-backdrop', onClick: requestClose },
+    { className: 'popover-backdrop', onClick: e => { if(e.target===e.currentTarget&&!e.currentTarget.classList.contains('wip-native-moving')) requestClose(); } },
     React.createElement(
       'div',
       {
@@ -933,24 +933,32 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       const globe=globeInstance.current;
       if(!globe||!post)return;
       const full=(window.momentsInTime||[]).find(m=>m.id===post.id)||post;
-      terrainCameraRef.current?.exit();
-      const target=window.atlasMomentCameraTarget(full,globe.pointOfView());
-      if(!target)return;
       if(timelineFlightTimer.current!==null)clearTimeout(timelineFlightTimer.current);
-      isZooming.current=true;
       if(full.id)selectedIdRef.current=full.id;
-      try{
-        window.atlasResumeTimelineGlobe?.();
-        if(typeof globe.resumeAnimation==='function')globe.resumeAnimation();
-        const controls=globe.controls();
-        controls.autoRotate=false;
-        const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:850;
-        globe.pointOfView(target,duration);
-        timelineFlightTimer.current=setTimeout(()=>{
-          timelineFlightTimer.current=null;isZooming.current=false;
-          window.atlasPauseTimelineGlobe?.();
-        },duration+60);
-      }catch(error){isZooming.current=false;}
+      const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const fly=()=>{
+        timelineFlightTimer.current=null;
+        terrainCameraRef.current?.exit();
+        const target=window.atlasMomentCameraTarget(full,globe.pointOfView());
+        if(!target){isZooming.current=false;return;}
+        isZooming.current=true;
+        try{
+          window.atlasResumeTimelineGlobe?.();
+          if(typeof globe.resumeAnimation==='function')globe.resumeAnimation();
+          const controls=globe.controls();
+          controls.autoRotate=false;
+          const duration=reduced?0:850;
+          globe.pointOfView(target,duration);
+          timelineFlightTimer.current=setTimeout(()=>{
+            timelineFlightTimer.current=null;isZooming.current=false;
+            window.atlasPauseTimelineGlobe?.();
+          },duration+60);
+        }catch(error){isZooming.current=false;}
+      };
+      // Do not compete with the 410ms shared-cover transition for GPU time.
+      // The globe still flies to the selected moment underneath the reader.
+      if(!reduced&&window.wipNative?.keepTimeline(full.id))timelineFlightTimer.current=setTimeout(fly,440);
+      else fly();
     });
     return ()=>{if(timelineFlightTimer.current!==null)clearTimeout(timelineFlightTimer.current);};
   }, [setZoomCallback]);

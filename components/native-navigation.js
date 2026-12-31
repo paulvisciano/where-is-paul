@@ -102,7 +102,7 @@
     const scroll=panel.querySelector('.popover-content');
     const closeButton=panel.querySelector('.close-button');
     const edge=panel.querySelector('.wip-native-edge');
-    let animations=[],layer=null,timer=0,epoch=0,closing=false,gesture=null,disposed=false,restore=false;
+    let animations=[],layer=null,timer=0,epoch=0,closing=false,gesture=null,disposed=false;
     const priorFocus=D.activeElement;
     const clear=()=>{
       epoch++;clearTimeout(timer);timer=0;
@@ -110,7 +110,6 @@
       layer?.remove();layer=null;
       root.classList.remove('wip-native-moving','wip-native-edge-active');
       panel.style.removeProperty('--wip-edge-x');
-      root.style.removeProperty('--wip-edge-opacity');
     };
     function run(list,ms,done){
       animations=list;
@@ -164,7 +163,7 @@
       }catch(_){list.forEach(a=>a.cancel());clear();return false;}
     }
     function finish(){
-      restore=true;onClose();
+      onClose();
       // Keep the final keyframe until React removes the modal.
       requestAnimationFrame(()=>{
         const card=origin?.card;
