@@ -1,5 +1,14 @@
-window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, imageAlt, isComic, carouselDir, overlayRef, onOpenPost, gallery }) => {
+window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, imageAlt, isComic, carouselDir, overlayRef, onOpenPost, gallery, dismissRef }) => {
   const [photoIdx, setPhotoIdx] = React.useState(0);
+  const nativeRef = React.useRef(null);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+  const requestClose = () => nativeRef.current ? nativeRef.current.requestClose() : onCloseRef.current();
+  React.useLayoutEffect(function () {
+    nativeRef.current = window.wipNative?.attach(overlayRef.current, id, () => onCloseRef.current()) || null;
+    if (dismissRef) dismissRef.current = requestClose;
+    return () => { nativeRef.current?.dispose(); nativeRef.current = null; if (dismissRef) dismissRef.current = null; };
+  }, [id]);
   React.useEffect(function () { setPhotoIdx(0); }, [id]);
 
   const photos = (!isComic && gallery && gallery.length)
@@ -16,6 +25,8 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
       decoding: 'async',
       alt: current.alt || imageAlt || title,
       className: 'popover-image-enhanced',
+      'data-wip-original': photoIdx === 0 ? 'true' : 'false',
+      loading: 'eager',
       onError: function (e) {
         if (photos.length > 1) {
           const next = (photoIdx + 1) % photos.length;
@@ -61,24 +72,25 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
 
   return React.createElement(
     'div',
-    { className: 'popover-backdrop', onClick: onClose },
+    { className: 'popover-backdrop', onClick: requestClose },
     React.createElement(
       'div',
       {
-        className: 'popover popover-reveal',
+        className: 'popover popover-reveal' + (isComic ? ' popover-reveal--comic' : ''),
+        role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'wip-moment-title',
         ref: overlayRef,
         onClick: function(e) { e.stopPropagation(); }
       },
       React.createElement(
         'button',
-        { className: 'close-button', onClick: onClose, type: 'button' },
+        { className: 'close-button', onClick: requestClose, type: 'button', 'aria-label': 'Close story' },
         '×'
       ),
       React.createElement(
         'button',
         {
           className: 'popover-nav popover-nav--prev',
-          type: 'button',
+          type: 'button', 'aria-label': 'Previous story',
           onClick: function(e) { e.stopPropagation(); window.stepOpenCard(-1); }
         },
         '‹'
@@ -87,11 +99,12 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
         'button',
         {
           className: 'popover-nav popover-nav--next',
-          type: 'button',
+          type: 'button', 'aria-label': 'Next story',
           onClick: function(e) { e.stopPropagation(); window.stepOpenCard(1); }
         },
         '›'
       ),
+      React.createElement('div', {className:'wip-native-edge','aria-hidden':true}),
       React.createElement(
         'div',
         { className: 'popover-viewport' },
@@ -102,7 +115,7 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
             className: 'popover-content' + (carouselDir > 0 ? ' is-in-right' : carouselDir < 0 ? ' is-in-left' : '')
           },
           media,
-          React.createElement('h2', { className: 'popover-title-enhanced' }, title),
+          React.createElement('h2', { id:'wip-moment-title', className: 'popover-title-enhanced' }, title),
           snippet && React.createElement(
             'div',
             { className: 'popover-body-enhanced' },
@@ -707,6 +720,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const [error, setError] = React.useState(null);
   const globeInstance = React.useRef(null);
   const popoverRef = React.useRef(null);
+  const dismissPopoverRef = React.useRef(null);
   const drawerRef = React.useRef(null);
   const blogDrawerRef = React.useRef(null);
   const isZooming = React.useRef(false);
@@ -816,8 +830,9 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       if (event.target.closest('#globeViz')) {
         return;
       }
-      if (popoverRef.current && !popoverRef.current.contains(event.target) && !event.target.closest('.overlay')) {
-        setPopoverContent(null);
+      if (popoverRef.current && !popoverRef.current.contains(event.target) && !event.target.closest('.overlay,.popover-backdrop')) {
+        if (dismissPopoverRef.current) dismissPopoverRef.current();
+        else setPopoverContent(null);
         setSelectedId(null);
       }
       if (!event.target.closest('.filter-topbar')) {
@@ -906,8 +921,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         setHexCluster(null);
         return;
       }
-      setPopoverContent(null);
-      setSelectedId(null);
+      if (dismissPopoverRef.current) dismissPopoverRef.current();
+      else { setPopoverContent(null); setSelectedId(null); }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -1714,7 +1729,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       isComic: !!full.isComic,
       gallery: gallery
     });
-    scrollTimelineToMoment(full.id);
+    if (!window.wipNative?.keepTimeline(full.id)) scrollTimelineToMoment(full.id);
     let path = full.fullLink;
     if (!path || path === '#') {
       path = null;
@@ -1820,8 +1835,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         return;
       }
       if (s.popoverContent) {
-        setPopoverContent(null);
-        setSelectedId(null);
+        if (dismissPopoverRef.current) dismissPopoverRef.current();
+        else { setPopoverContent(null); setSelectedId(null); }
         return;
       }
       if (s.searchOpen) {
@@ -2067,6 +2082,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     if (!popoverContent) return;
     const onKeyDown = (event) => {
       if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Enter') return;
+      if (event.key === 'Enter' && event.target?.closest?.('button,a,input,textarea,select')) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
@@ -2453,6 +2469,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       gallery: popoverContent.gallery,
       carouselDir: carouselDir,
       overlayRef: popoverRef,
+      dismissRef: dismissPopoverRef,
       onOpenPost: function(id) { handleOpenBlogPost(id, { skipCover: true }); }
     }),
     isBlogDrawerOpen && blogPostContent && (

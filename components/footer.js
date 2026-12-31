@@ -380,7 +380,7 @@ window.Footer = ({ handleTimelineClick, selectedId, setSelectedId, selectedTag, 
 
     // Selected cards are centered once. Do not run React state setters on
     // every scroll event; the timeline itself is the native scrolling surface.
-    if (selectedId) {
+    if (selectedId && !window.wipNative?.keepTimeline(selectedId)) {
       const selectedEntry = document.querySelector(`.tl-entry[data-id="${selectedId}"]`);
       if (selectedEntry) {
         const entryRect = selectedEntry.getBoundingClientRect();
