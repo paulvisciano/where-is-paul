@@ -759,3 +759,7 @@ html.touch-ui #globeViz[data-pin-size-tier="close"] .globe-photo-pin:not(.is-cou
 .globe-photo-pin.is-compact .atlas-pin-duration-unit{font-size:8px}
 .globe-photo-pin.is-compact .globe-photo-pin-count{height:13px;min-width:13px;font-size:8px}
 .globe-photo-pin.is-compact .atlas-pin-location{font-size:10px;max-width:128px}
+
+/* Keep terrain attribution available without dominating the timeline. */
+.atlas-imagery-credit{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+.atlas-imagery-credit span[hidden]{display:none}

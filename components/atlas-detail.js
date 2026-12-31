@@ -1,5 +1,4 @@
-/* Progressive, bounded regional imagery. No additional tile service or
-   client-side image processing; tiles are immutable first-party WebP assets. */
+/* Progressive regional imagery, bounded close-up color grading and elevation-driven relief. */
 (function(){
   const rad=Math.PI/180;
   const geoDot=(lat,lng,pov)=>Math.sin(lat*rad)*Math.sin(pov.lat*rad)+Math.cos(lat*rad)*Math.cos(pov.lat*rad)*Math.cos((lng-pov.lng)*rad);
@@ -85,6 +84,9 @@
     const cap=mobile?(memory<=2?8:16):24, satelliteCap=mobile?(memory<=2?16:32):48;
     const concurrency=mobile?4:6;
     const based=path=>window.withBase?window.withBase(path):path;
+    const terrain=window.createAtlasTerrainProcessor?.({based,mobile,memory});
+    let terrainJobs=0;
+    const terrainLimit=mobile?(memory<=2?1:2):3;
     const root=based('/assets/atlas-detail-v4/').replace(/\/$/,'')+'/';
     let manifest=null,disposed=false,suspended=false,timer=null,frame=null,latest=null,enabled=false,satelliteEnabled=false;
     let lastUpdate=0;
@@ -99,8 +101,17 @@
     credit.className='atlas-imagery-credit';credit.hidden=true;
     const source=document.createElement('a');source.href='https://s2maps.eu';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Sentinel-2 cloudless';
     const eox=document.createElement('a');eox.href='https://eox.at';eox.target='_blank';eox.rel='noopener noreferrer';eox.textContent='EOX IT Services GmbH';
-    credit.append(source,' · ',eox,' · modified Copernicus Sentinel data 2016 & 2017');
+    const terrainCredit=document.createElement('span');terrainCredit.hidden=true;
+    const terrainSource=document.createElement('a');terrainSource.href='https://github.com/tilezen/joerd/blob/master/docs/attribution.md';terrainSource.target='_blank';terrainSource.rel='noopener noreferrer';terrainSource.textContent='Terrain: Mapzen / USGS / NOAA + sources';
+    terrainCredit.append(' · ',terrainSource);
+    const imageryLicense=document.createElement('a');imageryLicense.href='https://creativecommons.org/licenses/by-sa/4.0/';imageryLicense.target='_blank';imageryLicense.rel='noopener noreferrer';imageryLicense.textContent='CC BY-SA 4.0';
+    credit.append(source,' · ',eox,' · modified Copernicus Sentinel data 2016 & 2017 · ',imageryLicense,terrainCredit);
     viz.appendChild(credit);
+    function updateCredits(){
+      const values=Array.from(active.values());
+      credit.hidden=!values.some(t=>t.remote);
+      terrainCredit.hidden=!values.some(t=>t.terrainState==='ready');
+    }
     const disposeTile=tile=>{if(tile?.material){if(tile.material.map)tile.material.map.dispose();tile.material.dispose();}};
     function remove(id){const tile=active.get(id);if(tile){active.delete(id);retired.push(tile);}}
     function trim(){
@@ -115,9 +126,28 @@
       frame=requestAnimationFrame(()=>{
         frame=null;if(disposed||suspended)return;
         g.tilesData(Array.from(active.values()));
-        credit.hidden=!Array.from(active.values()).some(t=>t.remote);
+        updateCredits();
         const old=retired;retired=[];old.forEach(disposeTile);
       });
+    }
+    function pumpTerrain(){
+      if(!terrain||disposed||suspended)return;
+      for(const tile of active.values()){
+        if(terrainJobs>=terrainLimit)break;
+        if(!tile.remote||!tile.terrainCanvas||tile.terrainState||!wanted.has(tile.id))continue;
+        tile.terrainState='loading';terrainJobs++;
+        const current=()=>!disposed&&active.get(tile.id)===tile&&wanted.has(tile.id);
+        terrain.relief(tile.terrainCanvas,tile,current).then(applied=>{
+          if(active.get(tile.id)!==tile||disposed)return;
+          if(applied){
+            tile.terrainState='ready';
+            tile.material.map.needsUpdate=true;
+            updateCredits();
+          }else tile.terrainState=current()?'unavailable':null;
+        }).catch(()=>{if(active.get(tile.id)===tile)tile.terrainState='unavailable';}).finally(()=>{
+          terrainJobs--;pumpTerrain();
+        });
+      }
     }
     function pump(){
       if(disposed||suspended)return;
@@ -130,14 +160,17 @@
           if(disposed||!wanted.has(id)){texture.dispose();pump();return;}
           if(THREE.SRGBColorSpace===undefined&&THREE.sRGBEncoding!==undefined)texture.encoding=THREE.sRGBEncoding;
           texture.colorSpace='srgb';
+          // The global NASA layer is already graded at build time.
+          const terrainCanvas=tile.remote&&terrain?terrain.grade(texture.image):null;
+          if(terrainCanvas){texture.image=terrainCanvas;texture.needsUpdate=true;}
           const image=texture.image,pot=image&&image.width&&image.height&&!(image.width&(image.width-1))&&!(image.height&(image.height-1));
           texture.generateMipmaps=!!pot;
           texture.minFilter=pot?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;
           const renderer=g.renderer&&g.renderer();
           if(renderer?.capabilities)texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
           const material=new THREE.MeshBasicMaterial({map:texture,color:0xffffff,toneMapped:false});
-          active.set(id,{...wanted.get(id),material});
-          failed.delete(id);trim();publish();pump();
+          active.set(id,{...wanted.get(id),material,terrainCanvas,terrainState:null});
+          failed.delete(id);trim();publish();pump();pumpTerrain();
         };
         const fail=()=>{pending.delete(id);failed.set(id,Date.now()+60000);pump();};
         if(tile.remote){
@@ -165,7 +198,7 @@
         satellite=window.atlasSatelliteTiles(latest,hits,w,h,satelliteCap,renderer?.getPixelRatio?.()||window.devicePixelRatio||1);
       }
       wanted=new Map([...satellite,...native].map(t=>[t.id,t]));
-      trim();publish();pump();
+      trim();publish();pump();pumpTerrain();
     }
     function schedule(pov){
       if(disposed||!pov)return;
@@ -188,11 +221,11 @@
         if(frame!==null){cancelAnimationFrame(frame);frame=null;}
       }else{
         if(latest)schedule(latest);
-        publish();pump();
+        publish();pump();pumpTerrain();
       }
     },dispose(){
       disposed=true;if(timer!==null)clearTimeout(timer);if(frame!==null)cancelAnimationFrame(frame);
-      g.tilesData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();credit.remove();
+      terrain?.dispose();g.tilesData([]);active.forEach(disposeTile);retired.forEach(disposeTile);active.clear();retired=[];wanted.clear();credit.remove();
     }};
   };
 })();

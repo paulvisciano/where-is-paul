@@ -14,6 +14,10 @@
   ],
   "rewrites": [
     {
+      "source": "/assets/atlas-elevation-v1/:path*",
+      "destination": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/:path*"
+    },
+    {
       "source": "/assets/atlas-sentinel-v1/:path*",
       "destination": "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless/default/WGS84/:path*"
     },
