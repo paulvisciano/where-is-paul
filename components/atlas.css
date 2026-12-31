@@ -763,3 +763,10 @@ html.touch-ui #globeViz[data-pin-size-tier="close"] .globe-photo-pin:not(.is-cou
 /* Keep terrain attribution available without dominating the timeline. */
 .atlas-imagery-credit{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.15}
 .atlas-imagery-credit span[hidden]{display:none}
+
+/* 3D terrain mode: a compact mountain toggle in the globe controls. */
+.atlas-globe-tools .atlas-terrain-toggle{height:43px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.atlas-terrain-toggle span{font:650 9px/1 var(--font-sans);letter-spacing:.06em}
+.atlas-globe-tools .atlas-terrain-toggle[aria-pressed="true"]{background:#fbc36524;color:#ffd18b;box-shadow:inset 0 0 0 1px #e6bd7655}
+#globeViz[data-terrain-tilt="true"]{cursor:grab}
+#globeViz[data-terrain-tilt="true"]:active{cursor:grabbing}

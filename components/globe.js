@@ -719,6 +719,25 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   const timelineOpenRef = React.useRef(false);
   const pinLodRef = React.useRef({ tier: null, posts: [], pins: [] });
   const atlasDetailRef=React.useRef(null);
+  const terrainCameraRef=React.useRef(null);
+  const [terrainTilt,setTerrainTilt]=React.useState(false);
+  function pinAltitude(pin){
+    const g=globeInstance.current;
+    const altitude=g?.pointOfView().altitude??1;
+    if(altitude>.78)return .0018;
+    const surface=atlasDetailRef.current?.surfaceAltitude(pin.lat,pin.lng);
+    return surface==null?.00018:surface+.000035;
+  }
+  function syncTerrainPins(){
+    const g=globeInstance.current;if(!g)return;
+    const pins=pinLodRef.current.pins;
+    let changed=false;
+    for(const pin of pins){
+      const alt=pinAltitude(pin);
+      if(!Number.isFinite(pin.terrainAltitude)||Math.abs(pin.terrainAltitude-alt)>.000002){pin.terrainAltitude=alt;changed=true;}
+    }
+    if(changed)g.htmlElementsData(pins.slice());
+  }
   const atlasQualityRef=React.useRef(null);
   const atlasLabelsRef = React.useRef({ ready:false, countries:[], cityIndex:null, citiesRequested:false, tier:-1, candidates:[], lastUpdate:0, timer:null, overlay:null, nodes:[] });
   const hexClusterRef = React.useRef(null);
@@ -838,6 +857,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
           const g=globeInstance.current,viz=document.getElementById('globeViz');
           lastTap=null;
           if(g&&viz){
+            if(terrainCameraRef.current?.active){terrainCameraRef.current.zoom(.65);return;}
             const pov=g.pointOfView(),rect=viz.getBoundingClientRect();
             const hit=typeof g.toGlobeCoords==='function'?g.toGlobeCoords(t.clientX-rect.left,t.clientY-rect.top):null;
             const altitude=window.atlasNextZoomAltitude(pov.altitude);
@@ -898,6 +918,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
       const globe=globeInstance.current;
       if(!globe||!post)return;
       const full=(window.momentsInTime||[]).find(m=>m.id===post.id)||post;
+      terrainCameraRef.current?.exit();
       const target=window.atlasMomentCameraTarget(full,globe.pointOfView());
       if(!target)return;
       if(timelineFlightTimer.current!==null)clearTimeout(timelineFlightTimer.current);
@@ -950,7 +971,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     }
     const cityCandidates=tier>=3&&state.cityIndex?window.atlasNearbyCities(state.cityIndex,pov,tier):[];
     const candidates=tier>=5?[...cityCandidates,...state.candidates]:[...state.candidates,...cityCandidates];
-    const project=(lat,lng,alt)=>g.getScreenCoords(lat,lng,alt);
+    const project=(lat,lng,alt)=>g.getScreenCoords(lat,lng,pov.altitude<=.78?(atlasDetailRef.current?.surfaceAltitude(lat,lng)??Math.min(alt,.00018))+.000035:alt);
     const mobile=document.documentElement.classList.contains('touch-ui');
     const horizon=1/(1+Math.max(.01,pov.altitude));
     const reserved=mobile?[{left:viz.clientWidth-62,right:viz.clientWidth,top:60,bottom:268}]:[];
@@ -980,7 +1001,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     };
     for(const pin of pinLodRef.current.pins){
       if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015){resetPin(pin);continue;}
-      const p=project(pin.lat,pin.lng,.0018);
+      const p=g.getScreenCoords(pin.lat,pin.lng,pin.terrainAltitude??pinAltitude(pin));
       if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>viz.clientWidth||p.y<0||p.y>viz.clientHeight){resetPin(pin);continue;}
       const size=window.atlasPhotoPinSize(pin,mobile,pov.altitude);
       visiblePins.push({key:pin.key,x:p.x,y:p.y,size,label:pin.locationLabel,count:pin.count,isCountry:pin.isCountry,selected:!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current)});
@@ -1025,7 +1046,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     if(tier!==previousTier){
       pinLodRef.current.tier=tier;
       const pins=window.buildGlobePhotoPins(pinLodRef.current.posts,tier);
-      pins.forEach(pin=>{pin.selected=!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current);});
+      pins.forEach(pin=>{pin.selected=!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current);pin.terrainAltitude=pinAltitude(pin);});
       pinLodRef.current.pins=pins;
       globeInstance.current.htmlElementsData(pins);
       setPinGallery(null);
@@ -1034,6 +1055,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const controls=globeInstance.current.controls();
     if(controls.autoRotate!==canRotate)controls.autoRotate=canRotate;
     if(atlasDetailRef.current)atlasDetailRef.current.schedule(globeInstance.current.pointOfView());
+    syncTerrainPins();
     if(atlasQualityRef.current)atlasQualityRef.current.onZoom(altitude);
     refreshAtlasLabels();
   };
@@ -1049,7 +1071,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         .htmlElementsData([])
         .htmlLat('lat')
         .htmlLng('lng')
-        .htmlAltitude(0.0018)
+        .htmlAltitude(pin=>pin.terrainAltitude??.0018)
         .htmlTransitionDuration(0)
         .htmlElement(window.createGlobePhotoPin)
         .ringsData([])
@@ -1184,7 +1206,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
           refreshAtlasLabels(true);
         }).catch(error=>{if(!atlasDisposed)console.warn('Atlas country labels unavailable:',error);});
       }
-      if(window.createAtlasDetailLayer)atlasDetailRef.current=window.createAtlasDetailLayer(atlasGlobe,viz);
+      if(window.createAtlasDetailLayer)atlasDetailRef.current=window.createAtlasDetailLayer(atlasGlobe,viz,()=>{syncTerrainPins();refreshAtlasLabels(true);});
       // Screen-space borders do not become thick white stripes as users zoom.
       if(typeof atlasGlobe.pathsData==='function'){
         const borderUrl=window.withBase?window.withBase('/assets/atlas-borders-v1.json'):'/assets/atlas-borders-v1.json';
@@ -1242,7 +1264,8 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         // Keep the camera's near plane small enough for close geographic
         // exploration, while avoiding below-surface navigation.
         const camera=atlasGlobe.camera();
-        camera.near=.08;camera.updateProjectionMatrix();
+        camera.near=.012;camera.updateProjectionMatrix();
+        if(window.createAtlasTerrainCamera)terrainCameraRef.current=window.createAtlasTerrainCamera(atlasGlobe,viz,setTerrainTilt);
         qualityControls=globeInstance.current.controls();
         qualityControls.addEventListener('start',qualityStart);
         qualityControls.addEventListener('end',qualityEnd);
@@ -1273,6 +1296,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
         if(labelState.timer!==null){clearTimeout(labelState.timer);labelState.timer=null;}
         if(labelState.overlay)labelState.overlay.remove();
         labelState.overlay=null;labelState.nodes=[];
+        if(terrainCameraRef.current){terrainCameraRef.current.dispose();terrainCameraRef.current=null;}
         if(atlasDetailRef.current){atlasDetailRef.current.dispose();atlasDetailRef.current=null;}
         atlasQualityRef.current=null;
         if(qualityTimer!==null)clearTimeout(qualityTimer);
@@ -1713,6 +1737,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const full = (window.momentsInTime || []).find(x => x.id === m.id) || m;
     showMomentCard(full);
     if (!globeInstance.current) return;
+    terrainCameraRef.current?.exit();
     isZooming.current = true;
     globeInstance.current.controls().autoRotate = false;
     const lat = (full.location && full.location.lat) || m.lat;
@@ -1845,6 +1870,7 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
   };
   window.handleGlobePhotoClick = (d) => {
     if (!d) return;
+    terrainCameraRef.current?.exit();
     if(d.isCountry&&globeInstance.current){
       const g=globeInstance.current,viz=document.getElementById('globeViz');
       const aspect=viz&&viz.clientHeight?viz.clientWidth/viz.clientHeight:1;
@@ -2205,11 +2231,14 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     React.createElement('div',{className:'atlas-globe-tools',role:'group','aria-label':'Globe controls'},
       React.createElement('button',{type:'button',title:'Toggle timeline','aria-label':'Toggle timeline',onClick:()=>{const f=document.querySelector('.wip-footer');window.dispatchEvent(new Event(f && f.classList.contains('is-expanded')?'wip-footer-collapse':'wip-footer-expand'));}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'}))),
-      React.createElement('button',{type:'button',title:'Zoom in','aria-label':'Zoom in',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({...p,altitude:window.atlasNextZoomAltitude(p.altitude)},380);}},
+      React.createElement('button',{type:'button',title:'Zoom in','aria-label':'Zoom in',onClick:()=>{const g=globeInstance.current;if(!g)return;if(terrainCameraRef.current?.zoom(.62))return;const p=g.pointOfView();g.pointOfView({...p,altitude:window.atlasNextZoomAltitude(p.altitude)},380);}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':'true'},React.createElement('path',{d:'M12 5v14M5 12h14'}))),
-      React.createElement('button',{type:'button',title:'Zoom out','aria-label':'Zoom out',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({...p,altitude:window.atlasClampAltitude(p.altitude/.52)},380);}},
+      React.createElement('button',{type:'button',title:'Zoom out','aria-label':'Zoom out',onClick:()=>{const g=globeInstance.current;if(!g)return;if(terrainCameraRef.current?.zoom(1/.62))return;const p=g.pointOfView();g.pointOfView({...p,altitude:window.atlasClampAltitude(p.altitude/.52)},380);}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinecap:'round','aria-hidden':'true'},React.createElement('path',{d:'M5 12h14'}))),
-      React.createElement('button',{type:'button',title:'World view','aria-label':'Zoom out to world view',onClick:()=>{const g=globeInstance.current;if(!g)return;const p=g.pointOfView();g.pointOfView({lat:p.lat,lng:p.lng,altitude:document.documentElement.classList.contains('touch-ui')?2.8:2.2},650);}},
+      React.createElement('button',{type:'button',className:'atlas-terrain-toggle',title:terrainTilt?'Return to overhead view':'Explore 3D terrain','aria-label':terrainTilt?'Return to overhead view':'Explore 3D terrain','aria-pressed':terrainTilt,onClick:()=>{window.atlasResumeTimelineGlobe?.();terrainCameraRef.current?.toggle();}},
+        React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.5,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'M2 17 9 5l5 8 3-4 5 8H2Z M7 9l2 2 2-2 M13 21h7'})),
+        React.createElement('span',null,terrainTilt?'2D':'3D')),
+      React.createElement('button',{type:'button',title:'World view','aria-label':'Zoom out to world view',onClick:()=>{const g=globeInstance.current;if(!g)return;terrainCameraRef.current?.exit();const p=g.pointOfView();g.pointOfView({lat:p.lat,lng:p.lng,altitude:document.documentElement.classList.contains('touch-ui')?2.8:2.2},650);}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,'aria-hidden':'true'},React.createElement('circle',{cx:12,cy:12,r:9}),React.createElement('ellipse',{cx:12,cy:12,rx:4,ry:9}),React.createElement('path',{d:'M3 12h18M5 7h14M5 17h14'}))),
       React.createElement('button',{type:'button',title:'Latest story','aria-label':'Open latest story',onClick:()=>{window.dispatchEvent(new Event('wip-footer-expand'));if(onLatest)onLatest();}},
         React.createElement('svg',{width:20,height:20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinejoin:'round','aria-hidden':'true'},React.createElement('path',{d:'m21 3-7 18-3.5-7.5L3 10l18-7Z'})))
