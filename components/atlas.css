@@ -695,10 +695,10 @@ html.touch-ui .tl-year__label{color:#eac585;font:650 11px/1 var(--font-mono)}
 }
 
 
-/* Country-to-city photo markers. Larger faces use the space freed by grouping.
-   The pin's outer CSS2D anchor is unchanged, even when the face is decluttered. */
-.globe-photo-pin{--atlas-pin-size:56px;--atlas-pin-scale:1}
-.touch-ui .globe-photo-pin{--atlas-pin-size:61px}
+/* Country/city photo pins: compact editorial badges and a short pin tip.
+   Avoid external leader lines and preserve the geographic anchor. */
+.globe-photo-pin{--atlas-pin-size:56px;--atlas-pin-tail-size:12px;--atlas-pin-scale:1}
+.touch-ui .globe-photo-pin{--atlas-pin-size:61px;--atlas-pin-tail-size:13px}
 .globe-photo-pin.is-country{--atlas-pin-size:72px}
 .touch-ui .globe-photo-pin.is-country{--atlas-pin-size:74px}
 #globeViz[data-pin-size-tier="world"] .globe-photo-pin.is-country{--atlas-pin-size:62px}
@@ -709,27 +709,53 @@ html.touch-ui #globeViz[data-pin-size-tier="close"] .globe-photo-pin:not(.is-cou
   transform:translate(calc(-50% + var(--atlas-pin-offset-x,0px)),calc(-100% + var(--atlas-pin-offset-y,0px)));
   transform-origin:50% 100%;
 }
-.globe-photo-pin.is-country .globe-photo-pin-inner{border-width:2.5px}
+.globe-photo-pin .globe-photo-pin-inner{
+  border:1.5px solid #e7ba71;
+  box-shadow:0 0 0 1px #141316,0 3px 8px #0009;
+}
+.globe-photo-pin.is-country .globe-photo-pin-inner{border-width:2px}
+.globe-photo-pin.is-selected .globe-photo-pin-inner,
+.globe-photo-pin:focus-visible .globe-photo-pin-inner{
+  border-color:#fff0bd;box-shadow:0 0 0 2px #ffe1a066,0 0 11px #f4b85680,0 4px 10px #0009;
+}
+.atlas-pin-tail{width:calc(var(--atlas-pin-size)*.22)}
+.atlas-pin-tail::before{background:linear-gradient(90deg,#9b713b,#eac37e 50%,#b38448)}
+.atlas-pin-tail::after{width:3px;height:3px;bottom:-1px;border:1px solid #f4d49e;box-shadow:0 0 4px #efbc6755}
 .atlas-pin-flag{
-  position:absolute;top:-4px;right:-5px;z-index:5;
-  display:grid;place-items:center;min-width:25px;height:22px;padding:0 3px;box-sizing:border-box;
-  border-radius:7px;border:1px solid #f5ce86;background:#08131ff2;
-  font:17px/1 "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif;
-  box-shadow:0 2px 6px #0009;pointer-events:none;
+  position:absolute;top:-2px;right:-2px;z-index:5;
+  display:grid;place-items:center;min-width:22px;height:17px;padding:0 2px;box-sizing:border-box;
+  border-radius:5px;border:1px solid #e1c39980;background:#101b27;
+  font:14px/1 "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif;
+  box-shadow:0 1px 4px #0008;pointer-events:none;
 }
-.globe-photo-pin.is-country .atlas-pin-location{
-  font-size:12px;font-weight:700;max-width:160px;background:#071019e6;
-  padding:3px 6px;border:1px solid #f4c67d44;
+.globe-photo-pin .atlas-pin-duration{
+  position:absolute;z-index:4;right:-3px;bottom:calc(var(--atlas-pin-tail-size) - 1px);
+  display:flex;align-items:baseline;justify-content:center;gap:2px;
+  min-width:23px;height:17px;padding:2px 5px;box-sizing:border-box;
+  border-radius:6px;border:1px solid #d5ac6b94;
+  background:linear-gradient(150deg,#22303d,#0a1320 85%);
+  color:#f6d49e;font:650 10px/1 var(--font-sans);font-variant-numeric:tabular-nums;
+  white-space:nowrap;box-shadow:0 2px 4px #0008;pointer-events:none;
 }
-.globe-photo-pin .globe-photo-pin-count{z-index:5}
-.atlas-pin-leader,.atlas-pin-anchor-dot{display:none;pointer-events:none;position:absolute;left:0;top:0}
-.globe-photo-pin.is-displaced .atlas-pin-leader{
-  display:block;height:1.5px;width:var(--atlas-pin-leader-length,0px);
-  background:linear-gradient(90deg,#f9cd809c,#f9cd80e6);
-  transform:translateY(-50%) rotate(var(--atlas-pin-leader-angle,0rad));transform-origin:0 50%;
-  box-shadow:0 0 3px #000a;
+.atlas-pin-duration-value{font-weight:750;font-size:10px}
+.atlas-pin-duration-unit{font-size:8px;font-weight:550;color:#e2c8a5;letter-spacing:.01em}
+.globe-photo-pin .globe-photo-pin-count{
+  top:-2px;left:-2px;right:auto;bottom:auto;z-index:5;
+  display:grid;place-items:center;height:15px;min-width:15px;padding:0 3px;box-sizing:border-box;
+  border-radius:999px;border:1px solid #d5ac6b75;
+  background:#101b27;color:#f5d49e;font:650 9px/1 var(--font-sans);font-variant-numeric:tabular-nums;
+  box-shadow:0 1px 4px #0008;pointer-events:none;
 }
-.globe-photo-pin.is-displaced .atlas-pin-anchor-dot{
-  display:block;width:5px;height:5px;border:1px solid #ffe2a3;border-radius:50%;
-  background:#ffcf76;transform:translate(-50%,-50%);box-shadow:0 0 4px #000a;
+.globe-photo-pin .atlas-pin-location{
+  top:calc(100% + 3px);max-width:150px;padding:2px 4px;border:0;border-radius:4px;
+  background:#09131dde;color:#f4f2ed;font:650 11px/1.1 var(--font-sans);
+  letter-spacing:0;text-shadow:0 1px 2px #000;
 }
+.globe-photo-pin.is-country .atlas-pin-location{font-weight:700}
+.globe-photo-pin.is-selected .atlas-pin-location{color:#ffe1a3;background:#09111ced}
+.globe-photo-pin.is-compact .atlas-pin-flag{height:15px;min-width:18px;font-size:12px}
+.globe-photo-pin.is-compact .atlas-pin-duration{height:15px;padding:2px 3px;right:-2px;gap:1px}
+.globe-photo-pin.is-compact .atlas-pin-duration-value{font-size:9px}
+.globe-photo-pin.is-compact .atlas-pin-duration-unit{font-size:8px}
+.globe-photo-pin.is-compact .globe-photo-pin-count{height:13px;min-width:13px;font-size:8px}
+.globe-photo-pin.is-compact .atlas-pin-location{font-size:10px;max-width:128px}

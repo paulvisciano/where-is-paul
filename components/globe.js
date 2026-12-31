@@ -378,31 +378,38 @@ window.atlasPhotoPinSize = function atlasPhotoPinSize(pin,mobile,altitude){
 
 window.atlasLayoutPhotoPins = function atlasLayoutPhotoPins(items,width,height,obstacles=[]){
   const occupied=obstacles.slice(),results=[];
-  const area=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  const overlapArea=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
   const ordered=items.slice().sort((a,b)=>Number(!!b.selected)-Number(!!a.selected)||b.count-a.count||String(a.key).localeCompare(String(b.key)));
+  // Keep markers close to their actual projected location. In dense regions,
+  // smaller faces are preferable to moving a country across the map.
   for(const item of ordered){
     const {x,y,size,label}=item;
-    const half=Math.max(size/2+10,Math.min(88,(label||'').length*3.3+10));
-    const head=size+24,bottom=23;
-    let best=null;
-    // Search nearby screen space; a short leader line preserves the
-    // true geographic anchor whenever a pin has to move.
-    const step=Math.max(23,Math.round(size*.45));
-    const candidates=[{dx:0,dy:0}];
-    for(let ring=1;ring<=4;ring++){
-      for(let iy=-ring;iy<=ring;iy++)for(let ix=-ring;ix<=ring;ix++){
-        if(Math.max(Math.abs(ix),Math.abs(iy))!==ring)continue;
-        candidates.push({dx:ix*step,dy:iy*step});
-      }
+    const minSize=Math.min(size,item.isCountry?42:40);
+    const sizes=[...new Set([size,Math.max(minSize,Math.round(size*.83)),minSize])];
+    const maxShift=Math.min(28,Math.round(size*.42));
+    const step=Math.max(6,Math.floor(maxShift/2));
+    const offsets=[{dx:0,dy:0}];
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      if(!dx&&!dy)continue;
+      const ox=dx*step,oy=dy*step;
+      if(Math.hypot(ox,oy)<=maxShift)offsets.push({dx:ox,dy:oy});
     }
-    candidates.sort((a,b)=>Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy)||a.dy-b.dy||a.dx-b.dx);
-    for(const {dx,dy} of candidates){
-      const box={left:x+dx-half,right:x+dx+half,top:y+dy-head,bottom:y+dy+bottom};
-      const outside=Math.max(0,6-box.left)+Math.max(0,box.right-width+6)+Math.max(0,box.top<58?58-box.top:0)+Math.max(0,box.bottom-height+8);
-      const overlap=occupied.reduce((n,other)=>n+area(box,other),0);
-      const score=outside*2000+overlap*8+Math.hypot(dx,dy);
-      if(!best||score<best.score)best={key:item.key,dx,dy,box,score};
-      if(!outside&&!overlap)break;
+    offsets.sort((a,b)=>Math.hypot(a.dx,a.dy)-Math.hypot(b.dx,b.dy)||a.dy-b.dy||a.dx-b.dx);
+    let best=null;
+    for(const faceSize of sizes){
+      const compact=faceSize<50;
+      // Budget for the small rim badges, short tail and centered name.
+      const half=Math.max(faceSize/2+5,Math.min(77,(label||'').length*(compact?2.85:3.15)+5));
+      const head=faceSize+17,bottom=compact?16:20;
+      for(const {dx,dy} of offsets){
+        const box={left:x+dx-half,right:x+dx+half,top:y+dy-head,bottom:y+dy+bottom};
+        const outside=Math.max(0,5-box.left)+Math.max(0,box.right-width+5)+Math.max(0,58-box.top)+Math.max(0,box.bottom-height+5);
+        const overlap=occupied.reduce((sum,other)=>sum+overlapArea(box,other),0);
+        const score=outside*1000+overlap*5+Math.hypot(dx,dy)*2+(size-faceSize)*(item.selected?4:2.5);
+        if(!best||score<best.score)best={key:item.key,dx,dy,size:faceSize,box,score};
+        if(!score)break;
+      }
+      if(best?.score===0)break;
     }
     if(best){occupied.push(best.box);results.push(best);}
   }
@@ -450,11 +457,6 @@ window.createGlobePhotoPin = (d) => {
     flag.textContent=d.flag;flag.setAttribute('aria-hidden','true');
     face.appendChild(flag);
   }
-  const leader=document.createElement('span');
-  leader.className='atlas-pin-leader';
-  leader.setAttribute('aria-hidden','true');el.appendChild(leader);
-  const anchorDot=document.createElement('span');
-  anchorDot.className='atlas-pin-anchor-dot';anchorDot.setAttribute('aria-hidden','true');el.appendChild(anchorDot);
   const tail = document.createElement('span');
   tail.className = 'atlas-pin-tail';
   tail.setAttribute('aria-hidden','true');
@@ -467,7 +469,15 @@ window.createGlobePhotoPin = (d) => {
   if (stay) {
     const badge = document.createElement('span');
     badge.className = 'atlas-pin-duration';
-    badge.textContent = stay;
+    const [value,unit]=stay.split(' ');
+    const amount=document.createElement('span');
+    amount.className='atlas-pin-duration-value';amount.textContent=value;
+    badge.appendChild(amount);
+    if(unit){
+      const suffix=document.createElement('span');
+      suffix.className='atlas-pin-duration-unit';suffix.textContent=unit;
+      badge.appendChild(suffix);
+    }
     badge.setAttribute('aria-hidden','true');
     face.appendChild(badge);
   }
@@ -962,30 +972,31 @@ window.GlobeComponent = ({ handleTimelineClick, selectedId, setSelectedId, selec
     const visiblePins=[];
     const resetPin=pin=>{
       const el=pin.element;if(!el)return;
-      if(el.classList.contains('is-displaced'))el.classList.remove('is-displaced');
+      if(el.dataset.layoutOffset===undefined)return;
+      delete el.dataset.layoutOffset;
+      el.classList.remove('is-compact');
       el.style.removeProperty('--atlas-pin-offset-x');el.style.removeProperty('--atlas-pin-offset-y');
+      el.style.removeProperty('--atlas-pin-size');
     };
     for(const pin of pinLodRef.current.pins){
       if(window.atlasGeoDot&&window.atlasGeoDot(pin.lat,pin.lng,pov)<horizon-.015){resetPin(pin);continue;}
       const p=project(pin.lat,pin.lng,.0018);
       if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>viz.clientWidth||p.y<0||p.y>viz.clientHeight){resetPin(pin);continue;}
       const size=window.atlasPhotoPinSize(pin,mobile,pov.altitude);
-      if(pin.element&&pin.element.style.getPropertyValue('--atlas-pin-size')!==size+'px')pin.element.style.setProperty('--atlas-pin-size',size+'px');
-      visiblePins.push({key:pin.key,x:p.x,y:p.y,size,label:pin.locationLabel,count:pin.count,selected:!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current)});
+      visiblePins.push({key:pin.key,x:p.x,y:p.y,size,label:pin.locationLabel,count:pin.count,isCountry:pin.isCountry,selected:!!selectedIdRef.current&&pin.ids.includes(selectedIdRef.current)});
     }
     const layout=window.atlasLayoutPhotoPins(visiblePins,viz.clientWidth,viz.clientHeight,reserved);
     const pinsByKey=new Map(pinLodRef.current.pins.map(pin=>[pin.key,pin]));
     for(const item of layout){
       reserved.push(item.box);
       const el=pinsByKey.get(item.key)?.element;if(!el)continue;
-      const dx=Math.round(item.dx),dy=Math.round(item.dy),moved=!!(dx||dy);
-      const key=dx+','+dy;
-      if(el.dataset.layoutOffset===key&&el.classList.contains('is-displaced')===moved)continue;
+      const dx=Math.round(item.dx),dy=Math.round(item.dy);
+      const key=dx+','+dy+','+item.size;
+      if(el.dataset.layoutOffset===key)continue;
       el.dataset.layoutOffset=key;
       el.style.setProperty('--atlas-pin-offset-x',dx+'px');el.style.setProperty('--atlas-pin-offset-y',dy+'px');
-      el.style.setProperty('--atlas-pin-leader-length',Math.hypot(dx,dy)+'px');
-      el.style.setProperty('--atlas-pin-leader-angle',Math.atan2(dy,dx)+'rad');
-      el.classList.toggle('is-displaced',moved);
+      el.style.setProperty('--atlas-pin-size',item.size+'px');
+      el.classList.toggle('is-compact',item.size<50);
     }
     const selected=window.selectAtlasCountryLabels(candidates,pov,project,viz.clientWidth,viz.clientHeight,tier,reserved);
     for(let i=0;i<state.nodes.length;i++){
