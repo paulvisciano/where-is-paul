@@ -154,7 +154,7 @@
         add(list,layer,reverse?[{opacity:0,offset:0},{opacity:1,offset:.16},{opacity:1,offset:1}]:[{opacity:1,offset:0},{opacity:1,offset:.72},{opacity:0,offset:1}],ms,'linear');
         add(list,panel,reverse?[{opacity:1,offset:0},{opacity:.8,offset:.14},{opacity:0,offset:.8},{opacity:0,offset:1}]:[{opacity:0,offset:0},{opacity:0,offset:.12},{opacity:1,offset:.83},{opacity:1,offset:1}],ms,'linear');
         if(!reverse){
-          for(const el of panel.querySelectorAll('.popover-title-enhanced,.popover-body-enhanced,.popover-footer-enhanced,.close-button,.popover-nav')){
+          for(const el of panel.querySelectorAll('.popover-title-enhanced,.popover-body-enhanced,.wip-moment-toolbar,.wip-moment-action-bar')){
             add(list,el,[{opacity:0,transform:'translate3d(0,12px,0)',offset:0},{opacity:0,transform:'translate3d(0,12px,0)',offset:.2},{opacity:1,transform:'translate3d(0,0,0)',offset:1}],ms,easing);
           }
         }

@@ -16,6 +16,10 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
     : (image ? [{ src: image, alt: imageAlt || title, credit: '' }] : []);
   const current = photos.length ? (photos[Math.min(photoIdx, photos.length - 1)] || photos[0]) : null;
   const showStrip = !isComic && photos.length > 1;
+  const hasPost = !!fullLink && fullLink !== '#';
+  const moments = window.momentsInTime || [];
+  const momentIndex = moments.findIndex(m => m.id === id);
+  const icon = (path, size = 22) => React.createElement('svg', { width:size, height:size, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:2, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true }, React.createElement('path',{d:path}));
 
   const media = current && React.createElement(
     'div',
@@ -82,27 +86,37 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
         onClick: function(e) { e.stopPropagation(); }
       },
       React.createElement(
-        'button',
-        { className: 'close-button', onClick: requestClose, type: 'button', 'aria-label': 'Close story' },
-        '×'
-      ),
-      React.createElement(
-        'button',
-        {
-          className: 'popover-nav popover-nav--prev',
-          type: 'button', 'aria-label': 'Previous story',
-          onClick: function(e) { e.stopPropagation(); window.stepOpenCard(-1); }
-        },
-        '‹'
-      ),
-      React.createElement(
-        'button',
-        {
-          className: 'popover-nav popover-nav--next',
-          type: 'button', 'aria-label': 'Next story',
-          onClick: function(e) { e.stopPropagation(); window.stepOpenCard(1); }
-        },
-        '›'
+        'div',
+        { className:'wip-moment-toolbar' },
+        React.createElement(
+          'div', { className:'wip-moment-nav', role:'group', 'aria-label':'Browse stories' },
+          React.createElement(
+            'button',
+            {
+              className: 'popover-nav popover-nav--prev',
+              type: 'button', 'aria-label': 'Previous story',
+              disabled: momentIndex <= 0,
+              onClick: function(e) { e.stopPropagation(); window.stepOpenCard(-1); }
+            },
+            icon('m15 18-6-6 6-6')
+          ),
+          React.createElement(
+            'button',
+            {
+              className: 'popover-nav popover-nav--next',
+              type: 'button', 'aria-label': 'Next story',
+              disabled: momentIndex < 0 || momentIndex >= moments.length-1,
+              onClick: function(e) { e.stopPropagation(); window.stepOpenCard(1); }
+            },
+            icon('m9 18 6-6-6-6')
+          )
+        ),
+        React.createElement('span', {className:'wip-moment-toolbar-label','aria-hidden':true}, isComic ? 'Comic preview' : 'Story preview'),
+        React.createElement(
+          'button',
+          { className: 'close-button', onClick: requestClose, type: 'button', 'aria-label': 'Close story' },
+          icon('M18 6 6 18M6 6l12 12')
+        )
       ),
       React.createElement('div', {className:'wip-native-edge','aria-hidden':true}),
       React.createElement(
@@ -121,9 +135,9 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
             { className: 'popover-body-enhanced' },
             React.createElement('p', null, snippet)
           ),
-          fullLink && fullLink !== '#' && React.createElement(
+          hasPost && React.createElement(
             'div',
-            { className: 'popover-footer-enhanced' },
+            { className: 'popover-footer-enhanced wip-desktop-action' },
             React.createElement(
               'button',
               {
@@ -134,6 +148,17 @@ window.MomentRevealOverlay = ({ title, snippet, fullLink, onClose, id, image, im
               isComic ? 'Read Comic' : 'View Full Post'
             )
           )
+        )
+      ),
+      hasPost && React.createElement(
+        'div',
+        {className:'wip-moment-action-bar'},
+        React.createElement(
+          'button',
+          {type:'button',className:'wip-moment-primary',onClick:()=>onOpenPost(id)},
+          icon(isComic?'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z':'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8M8 17h8',20),
+          React.createElement('span',null,isComic?'Read comic':'Read full story'),
+          icon('M5 12h14m-7-7 7 7-7 7',20)
         )
       )
     )
